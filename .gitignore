@@ -1,2 +1,8 @@
 .claude/
 node_modules/
+dist/
+target/
+src-tauri/gen/
+auto-imports.d.ts
+components.d.ts
+.env

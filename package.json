@@ -1,12 +1,26 @@
 {
   "name": "blind-rank",
-  "version": "2.0.0",
+  "version": "0.1.0",
   "private": true,
-  "description": "Blind-rank songs from a Spotify playlist with friends, synced across devices.",
+  "type": "module",
+  "description": "Blind-rank songs from a Spotify playlist with friends.",
   "scripts": {
-    "start": "node server.js"
+    "dev": "vite",
+    "build": "vite build",
+    "tauri": "tauri",
+    "app": "tauri dev",
+    "test": "cargo test --workspace"
   },
-  "engines": {
-    "node": ">=18"
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0",
+    "@vitejs/plugin-vue": "^6.0.11",
+    "vite": "^8.4.0"
+  },
+  "dependencies": {
+    "@nuxt/ui": "^4.13.1",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
+    "tailwindcss": "^4.3.5",
+    "vue": "^3.5.46"
   }
 }
