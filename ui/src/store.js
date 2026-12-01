@@ -28,12 +28,13 @@ function applySfxVolume() {
 
 export const store = reactive({
   view: null,
+  /** The last room view we had. A screen fading out after we leave the room keeps showing
+   *  this, instead of breaking on `view` being null. */
+  lastView: null,
   /** host clock minus local clock, from the last view */
   clockOffset: 0,
   spotify: null,
   devices: [],
-  /** artist id -> photo url, for backgrounds */
-  artistImages: {},
   prefs: { name: '', deviceId: null, playlist: '', muted: false, sfxVolume: MAX_VOLUME, musicVolume: DEFAULT_MUSIC_VOLUME, ...loadPrefs() },
   /** The picked Spotify device's volume, or null if it doesn't say (then we can't change it either). */
   deviceVolume: null,
@@ -48,12 +49,19 @@ export function showError(e) {
 }
 
 export function isHost() {
-  return !!store.view && store.view.you === store.view.hostId
+  const v = roomView()
+  return !!v && v.you === v.hostId
+}
+
+/** The room view for screens: the current one, or the last one while a screen fades out. */
+export function roomView() {
+  return store.view || store.lastView
 }
 
 export function setView(view) {
   const prev = store.view
   store.view = view
+  if (view) store.lastView = view
   if (view) store.clockOffset = view.now - Date.now()
   soundsFor(prev, view)
   syncPlayback()
@@ -160,17 +168,6 @@ export function toggleMute() {
   const percent = muted ? 0 : (store.prefs.musicVolume || DEFAULT_MUSIC_VOLUME)
   store.deviceVolume = percent
   sendMusicVolume(percent)
-}
-
-/** Fetch artist photos we don't have yet (needs a Spotify login on this device). */
-export async function loadArtistImages(ids) {
-  if (!store.spotify?.user) return
-  const missing = ids.filter(id => id && !(id in store.artistImages))
-  if (!missing.length) return
-  for (const id of missing) store.artistImages[id] = null // don't ask twice
-  try {
-    Object.assign(store.artistImages, await api.artistImages(missing))
-  } catch { /* backgrounds are optional */ }
 }
 
 // Start each clip on this device's Spotify once, and pause when it's over.

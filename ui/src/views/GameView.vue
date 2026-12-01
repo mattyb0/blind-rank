@@ -27,7 +27,7 @@
             <h1 class="truncate text-3xl font-black tracking-tight sm:text-4xl">{{ song.name }}</h1>
             <p class="truncate text-lg text-muted">{{ song.artists }}</p>
 
-            <ClipStatus />
+            <ClipStatus @time-up="lockInSelection" />
           </div>
         </div>
 
@@ -53,7 +53,12 @@
         </div>
 
         <ol class="space-y-1.5">
-          <li v-for="(si, k) in mySlots" :key="k" class="flex items-stretch gap-2">
+          <li
+            v-for="(si, k) in mySlots"
+            :key="k"
+            v-memo="[si, selected === k, placedNow, si != null && si === v.idx, song.name]"
+            class="flex items-stretch gap-2"
+          >
             <button
               type="button"
               class="flex min-w-0 flex-1 items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-all"
@@ -89,10 +94,10 @@
       <section class="rounded-3xl border border-default bg-default/85 p-4">
         <h2 class="mb-1 font-bold">Players</h2>
         <p class="mb-3 text-xs text-muted">
-          {{ v.idx < v.half ? 'Boards stay hidden until halfway.' : 'You can see which spots are taken, not by what.' }}
+          {{ boardsHint }}
         </p>
         <ul class="space-y-3">
-          <li v-for="p in v.players" :key="p.id">
+          <li v-for="p in v.players" :key="p.id" v-memo="[p.name, p.online, p.placed, slotsKey(p), host]">
             <div class="flex items-center gap-2">
               <UChip :color="p.online ? 'success' : 'neutral'" inset position="bottom-right" size="sm">
                 <UAvatar :alt="p.name" size="sm" />
@@ -110,7 +115,7 @@
                 @click="act({ type: 'kick', target: p.id })"
               />
             </div>
-            <div v-if="p.id !== v.you && p.slots" class="mt-1.5 flex gap-0.5 pl-9">
+            <div v-if="p.id !== v.you && p.slots" class="mt-1.5 flex gap-0.5 pl-9" role="img" :aria-label="`Spots ${p.name} has taken`">
               <span
                 v-for="(taken, k) in p.slots"
                 :key="k"
@@ -136,7 +141,7 @@
 </template>
 
 <script>
-import { store, act, isHost, placeSong, selectSlot } from '../store.js'
+import { store, roomView, act, isHost, placeSong, selectSlot } from '../store.js'
 import ClipStatus from './ClipStatus.vue'
 
 /** Keys 1-9 pick spots 1-9, 0 picks spot 10. */
@@ -145,10 +150,11 @@ const DIGIT_TEN = 10
 export default {
   components: { ClipStatus },
   data() {
-    return { selected: null, confirmQuit: false }
+    // The host remembers our pick, so it survives a reload.
+    return { selected: roomView().selected ?? null, confirmQuit: false }
   },
   computed: {
-    v() { return store.view },
+    v() { return roomView() },
     host() { return isHost() },
     me() { return this.v.players.find(p => p.id === this.v.you) },
     mySlots() { return this.me?.slots || [] },
@@ -157,6 +163,12 @@ export default {
     art() { return this.song.art || this.song.thumb },
     myAutoSpot() {
       return this.mySlots.indexOf(this.v.idx) + 1
+    },
+    boardsHint() {
+      const v = this.v
+      if (v.settings.boards === 'hidden') return 'Boards stay hidden until the results.'
+      if (v.settings.boards === 'always' || v.idx >= v.half) return 'You can see which spots are taken, not by what.'
+      return 'Boards stay hidden until halfway.'
     }
   },
   watch: {
@@ -170,6 +182,15 @@ export default {
   },
   methods: {
     act,
+    /** A cheap stand-in for a player's board, so unchanged rows skip re-rendering. */
+    slotsKey(p) {
+      return p.slots ? p.slots.map(x => (x == null || x === false ? 0 : 1)).join('') : '-'
+    },
+    /** Our countdown hit zero: lock in the spot we picked, as we see it, without waiting
+     *  for the host to place it (the host gives late picks a short grace). */
+    lockInSelection() {
+      if (this.selected != null && !this.placedNow) this.lockIn()
+    },
     slotClass(si, k) {
       if (si != null) return 'border-transparent bg-elevated/70 cursor-default'
       if (this.selected === k) return 'border-primary bg-primary/10 ring-2 ring-primary/40 scale-[1.01]'
