@@ -9,6 +9,7 @@
     "build": "vite build",
     "tauri": "tauri",
     "app": "tauri dev",
+    "server": "cargo run -p blind-rank-server",
     "test": "cargo test --workspace"
   },
   "devDependencies": {

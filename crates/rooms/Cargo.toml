@@ -1,0 +1,16 @@
+[package]
+name = "blind-rank-rooms"
+description = "Blind Rank room hosting that doesn't care how players connect (iroh, websockets, in memory)"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+blind-rank-engine = { path = "../engine" }
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+tokio = { version = "1", features = ["sync", "io-util", "rt"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["sync", "io-util", "rt", "macros", "time"] }

@@ -1,8 +1,18 @@
 <template>
   <div class="space-y-4">
+    <!-- Browser version: no Spotify yet -->
+    <UAlert
+      v-if="status && status.browser"
+      color="info"
+      variant="subtle"
+      icon="i-lucide-info"
+      title="Spotify works in the desktop app"
+      description="The browser version doesn't connect to Spotify yet. You can still join rooms, rank, and hear the host's speaker, or host with the demo playlist."
+    />
+
     <!-- Built without a Client ID -->
     <UAlert
-      v-if="status && !status.configured"
+      v-else-if="status && !status.configured"
       color="error"
       variant="subtle"
       icon="i-lucide-circle-alert"

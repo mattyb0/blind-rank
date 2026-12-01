@@ -2,6 +2,10 @@
 
 Newest first. Each entry: the decision, why, and what was rejected.
 
+## 2026-11-30: One room layer, any transport (peer to peer and the VPS)
+
+Room hosting lives in `crates/rooms`, with no networking in it. Every connection is turned into a `Link` (a pair of message channels), and one `RoomHost` runs the engine for whatever links are attached. The desktop app hosts peer to peer over iroh; `crates/server` hosts on the VPS over websockets; both use the same `RoomHost`, the same messages (`blind-rank/1`) and the same views. A desktop app can also play in a server room, and the UI talks to a backend interface (`ui/src/api.js`): Tauri on the desktop, a websocket to the server in a browser. So a server room can mix desktop and browser players. Server players are identified by a secret token they make (a desktop app derives it from its iroh key, a browser keeps a random one), and the server derives their player id from it. Rejected: a separate protocol for the server (desktop and browser players couldn't meet), browsers speaking iroh (they can't hole-punch, so it would be relay-only anyway), and accounts on the server (not needed for friends' games).
+
 ## 2026-11-30: The Spotify Client ID only comes from the build
 
 `build.rs` bakes in `SPOTIFY_CLIENT_ID` from the environment or `.env`. Players never see or type a Client ID. A build without one shows a single error pointing to the setup. Rejected: an in-app Client ID field (confusing for friends). Only the Client ID is baked in, because PKCE needs no secret, and a secret in a shipped binary would be extractable.
