@@ -1,0 +1,12 @@
+{
+  "name": "blind-rank",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Blind-rank songs from a Spotify playlist with friends, synced across devices.",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
