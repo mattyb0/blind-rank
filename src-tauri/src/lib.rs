@@ -1,8 +1,9 @@
 mod config;
 mod game;
-mod net;
+mod p2p;
 mod session;
 mod spotify;
+mod ws;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

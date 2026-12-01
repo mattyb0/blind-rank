@@ -1,4 +1,5 @@
-//! Tauri commands for rooms. The work happens in `session.rs`.
+//! Tauri commands for rooms. The work happens in `session.rs`; the transports are
+//! `p2p.rs` (iroh) and `ws.rs` (a server).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -8,7 +9,8 @@ use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::config::*;
-use crate::session::{Network, Session, Sink};
+use crate::p2p::Network;
+use crate::session::{Session, Sink, Via};
 
 struct UiSink(AppHandle);
 
@@ -57,13 +59,14 @@ pub fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[tauri::command]
-pub async fn game_create(session: State<'_, Session>, name: String) -> Result<Value, String> {
-    session.host(&name).await
+/// `server` set: the room runs on that server. Unset: on this machine, peer to peer.
+pub async fn game_create(session: State<'_, Session>, name: String, server: Option<String>) -> Result<Value, String> {
+    session.host(&name, Via::from_option(server)).await
 }
 
 #[tauri::command]
-pub async fn game_join(session: State<'_, Session>, code: String, name: String) -> Result<Value, String> {
-    session.join(&code, &name).await
+pub async fn game_join(session: State<'_, Session>, code: String, name: String, server: Option<String>) -> Result<Value, String> {
+    session.join(&code, &name, Via::from_option(server)).await
 }
 
 #[tauri::command]

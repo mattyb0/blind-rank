@@ -37,10 +37,6 @@ pub const TICK_INTERVAL: Duration = Duration::from_millis(100);
 /// Event name the UI listens on for room updates.
 pub const ROOM_EVENT: &str = "room-view";
 
-/// Letters used in room codes (no I, L, O to avoid mix-ups).
-pub const ROOM_CODE_ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ";
-/// 23^6 ≈ 148 million codes, so two live rooms almost never share one.
-pub const ROOM_CODE_LEN: usize = 6;
 /// A room's iroh key is SHA-256(ROOM_KEY_CONTEXT + code). Anyone with the code can
 /// derive the host's address, so no lookup server is needed. Bump on breaking changes.
 pub const ROOM_KEY_CONTEXT: &str = "blind-rank/room-key/v1:";
@@ -54,6 +50,10 @@ pub const ERROR_EVENT: &str = "room-error";
 pub const JOIN_TIMEOUT: Duration = Duration::from_secs(20);
 /// How long a closing connection waits for its last message to go out.
 pub const LEAVE_FLUSH: Duration = Duration::from_secs(2);
+
+/// This device's server token is SHA-256(SERVER_TOKEN_CONTEXT + its iroh secret key), so
+/// servers know it across restarts without ever seeing the iroh key.
+pub const SERVER_TOKEN_CONTEXT: &str = "blind-rank/server-token/v1:";
 
 /// This device's iroh identity (its player id in online rooms), in the app data folder.
 pub const KEY_FILE: &str = "iroh_secret.key";
