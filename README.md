@@ -51,3 +51,9 @@ Yes. Each device logs in on its own, and its Spotify token never leaves that dev
 - **Full songs need Premium** on that device's account. Without it, the app falls back to Spotify's embed player. That plays full songs if you're logged into spotify.com in the same browser, and 30-second previews otherwise.
 - **Only the host needs access to the playlist.** The app can only read playlists the logged-in user owns or collaborates on. The host's device loads it and shares the song list through the server.
 - **Chorus timing is estimated.** Spotify no longer gives new apps song-section data, so "Around the chorus" starts ~30% into the track, clamped between 0:40 and 1:15.
+
+## Add-ons
+
+Any `.js` file in `addons/` is loaded after the app. Delete a file to remove it.
+
+- `addons/kpop-bg.js`: in K-pop games, the background becomes a moving collage of group photos. While a song plays, it shows only that artist's photo and album covers. Photos come from each player's own Spotify login. Without one, it shows the cover of the song playing.
