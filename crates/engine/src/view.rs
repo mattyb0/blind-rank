@@ -25,6 +25,10 @@ pub struct View {
     pub songs: Vec<Track>,
     pub play: Option<Play>,
     pub clip_done: bool,
+    /// Host clock time think time runs out, while it's running.
+    pub think_ends_at: Option<u64>,
+    /// True right after this player's current song was placed for them.
+    pub auto_placed: bool,
     pub advancing: bool,
     pub players: Vec<PlayerView>,
     pub results: Option<Vec<ResultRow>>,
@@ -34,6 +38,8 @@ pub struct View {
 pub struct PlaylistSummary {
     pub name: String,
     pub count: usize,
+    /// A sample of the playlist's album covers, for backgrounds.
+    pub covers: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -107,13 +113,20 @@ impl Room {
             host_id: self.host_id.clone(),
             phase: self.phase,
             settings: self.settings.clone(),
-            playlist: self.playlist.as_ref().map(|p| PlaylistSummary { name: p.name.clone(), count: p.tracks.len() }),
+            playlist: self.playlist.as_ref().map(|p| PlaylistSummary {
+                name: p.name.clone(),
+                count: p.tracks.len(),
+                covers: sample_covers(&p.tracks),
+            }),
             n,
             idx: self.idx,
             half,
             songs: self.songs[..visible].iter().map(|s| s.track.clone()).collect(),
             play: if self.phase == Phase::Playing { self.play.clone() } else { None },
             clip_done: self.clip_done,
+            think_ends_at: if self.phase == Phase::Playing { self.think_ends_at() } else { None },
+            auto_placed: self.phase == Phase::Playing
+                && self.player(pid).is_some_and(|p| p.auto_placed == Some(self.idx)),
             advancing: self.advancing(),
             players,
             results: show_all.then(|| self.results()),
@@ -147,4 +160,16 @@ impl Room {
         }
         rows
     }
+}
+
+/// Up to `COVER_SAMPLE` distinct album covers, in playlist order.
+fn sample_covers(tracks: &[Track]) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    tracks
+        .iter()
+        .map(|t| if t.art.is_empty() { &t.thumb } else { &t.art })
+        .filter(|u| !u.is_empty() && seen.insert(u.as_str()))
+        .take(crate::rules::COVER_SAMPLE)
+        .cloned()
+        .collect()
 }

@@ -59,3 +59,24 @@ pub const LEAVE_FLUSH: Duration = Duration::from_secs(2);
 pub const KEY_FILE: &str = "iroh_secret.key";
 /// Set to run a second copy on one machine with its own identity, e.g. `BLIND_RANK_INSTANCE=2`.
 pub const INSTANCE_ENV: &str = "BLIND_RANK_INSTANCE";
+
+/// Genre mixes the host can pick instead of a playlist. A hand-picked playlist is used when
+/// Spotify shares it with this app; otherwise a random spread of search results.
+pub struct Genre {
+    pub key: &'static str,
+    pub name: &'static str,
+    pub query: &'static str,
+    pub playlist: Option<&'static str>,
+}
+
+pub const GENRES: &[Genre] = &[
+    Genre { key: "rock", name: "Rock", query: "genre:rock", playlist: None },
+    Genre { key: "kpop", name: "K-pop", query: "genre:k-pop", playlist: Some("5eBfNd6RJp1r9EqUnH5tIe") },
+    Genre { key: "pop2010s", name: "2010s pop", query: "genre:pop year:2010-2019", playlist: None },
+];
+
+/// Spotify caps search pages at 10 results for Development Mode apps (2026).
+pub const SEARCH_PAGE: u32 = 10;
+/// Pages are drawn from the first SEARCH_DEPTH results, at random offsets.
+pub const SEARCH_DEPTH: u32 = 300;
+pub const SEARCH_PAGES: usize = 8;

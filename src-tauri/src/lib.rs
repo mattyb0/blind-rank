@@ -18,6 +18,8 @@ pub fn run() {
             spotify::spotify_play,
             spotify::spotify_pause,
             spotify::spotify_playlist,
+            spotify::spotify_genre,
+            spotify::spotify_artist_images,
             game::game_create,
             game::game_join,
             game::game_view,

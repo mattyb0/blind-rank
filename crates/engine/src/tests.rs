@@ -280,3 +280,94 @@ fn actions_parse_from_json() {
     assert_eq!(v["phase"], "playing");
     assert_eq!(v["play"]["clipMs"], 15_000);
 }
+
+/* ---------- think timer ---------- */
+
+fn think_ms(r: &Room) -> u64 {
+    u64::from(r.settings.think) * 1000
+}
+
+#[test]
+fn think_time_starts_when_clip_ends_with_someone_undecided() {
+    let mut r = started(4);
+    let clip = clip_ms(&r);
+    r.act(HOST, Action::Place { slot: 0 }, 10).unwrap();
+    r.tick(clip);
+    assert_eq!(r.think_ends_at(), Some(clip + think_ms(&r)));
+    assert_eq!(r.view(GUEST, clip).think_ends_at, Some(clip + think_ms(&r)));
+    // Guest locks in during think time: think stops, advance starts.
+    r.act(GUEST, Action::Place { slot: 1 }, clip + 500).unwrap();
+    assert_eq!(r.think_ends_at(), None);
+    assert!(r.advancing());
+}
+
+#[test]
+fn no_think_time_when_everyone_placed() {
+    let mut r = started(4);
+    place_all(&mut r, 0);
+    r.tick(clip_ms(&r));
+    assert_eq!(r.think_ends_at(), None);
+    assert!(r.advancing());
+}
+
+#[test]
+fn time_up_uses_the_selected_spot() {
+    let mut r = started(4);
+    let clip = clip_ms(&r);
+    r.act(HOST, Action::Place { slot: 0 }, 0).unwrap();
+    r.act(GUEST, Action::Select { slot: Some(2) }, 0).unwrap();
+    r.tick(clip);
+    r.tick(clip + think_ms(&r));
+    assert_eq!(r.player(GUEST).unwrap().slots[2], Some(0));
+    assert!(r.view(GUEST, 0).auto_placed);
+    assert!(!r.view(HOST, 0).auto_placed);
+    assert!(r.advancing());
+}
+
+#[test]
+fn time_up_without_selection_picks_an_open_spot() {
+    let mut r = started(4);
+    let clip = clip_ms(&r);
+    r.tick(clip);
+    r.tick(clip + think_ms(&r));
+    for id in [HOST, GUEST] {
+        assert_eq!(r.player(id).unwrap().slots.iter().filter(|s| **s == Some(0)).count(), 1);
+    }
+    assert!(r.advancing());
+}
+
+#[test]
+fn stale_or_taken_selection_is_ignored() {
+    let mut r = started(4);
+    let clip = clip_ms(&r);
+    // Song 0: guest takes spot 1.
+    place_all(&mut r, 0);
+    r.tick(clip);
+    r.tick(clip + ADVANCE_DELAY_MS);
+    // Song 1: the guest "selects" the spot they already filled.
+    let taken = r.player(GUEST).unwrap().slots.iter().position(Option::is_some).unwrap();
+    r.act(GUEST, Action::Select { slot: Some(taken as i64) }, 0).unwrap();
+    r.act(HOST, Action::Place { slot: 3 }, 0).unwrap();
+    let t = clip + ADVANCE_DELAY_MS;
+    r.tick(t + clip);
+    r.tick(t + clip + think_ms(&r));
+    let slots = &r.player(GUEST).unwrap().slots;
+    assert_eq!(slots[taken], Some(0), "earlier song stays put");
+    assert_eq!(slots.iter().filter(|s| **s == Some(1)).count(), 1);
+}
+
+#[test]
+fn end_clip_starts_think_time() {
+    let mut r = started(4);
+    r.act(HOST, Action::EndClip, 100).unwrap();
+    assert_eq!(r.think_ends_at(), Some(100 + think_ms(&r)));
+}
+
+#[test]
+fn think_setting_is_clamped() {
+    let mut r = lobby(4);
+    r.act(HOST, Action::Settings { settings: settings(r#"{"think":1}"#) }, 0).unwrap();
+    assert_eq!(r.settings.think, THINK_MIN_S);
+    r.act(HOST, Action::Settings { settings: settings(r#"{"think":999}"#) }, 0).unwrap();
+    assert_eq!(r.settings.think, THINK_MAX_S);
+}

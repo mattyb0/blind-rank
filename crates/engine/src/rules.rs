@@ -19,6 +19,12 @@ pub const CLIP_MIN_S: u32 = 5;
 pub const CLIP_MAX_S: u32 = 60;
 pub const CLIP_DEFAULT_S: u32 = 15;
 
+/// Think time after a clip ends, for anyone who hasn't locked in. Then they're placed
+/// automatically (their selected spot, or a random open one).
+pub const THINK_MIN_S: u32 = 3;
+pub const THINK_MAX_S: u32 = 120;
+pub const THINK_DEFAULT_S: u32 = 15;
+
 pub const START_SEC_MIN: u32 = 0;
 pub const START_SEC_MAX: u32 = 600;
 pub const START_SEC_DEFAULT: u32 = 45;
@@ -37,4 +43,8 @@ pub const CLIP_END_MARGIN_MS: u64 = 1_500;
 
 pub const NAME_MAX: usize = 24;
 pub const TEXT_MAX: usize = 200;
+/// Spotify ids are 22 characters; leave headroom.
+pub const ID_MAX: usize = 64;
 pub const URL_MAX: usize = 500;
+/// Album covers shared with every player for backgrounds.
+pub const COVER_SAMPLE: usize = 40;

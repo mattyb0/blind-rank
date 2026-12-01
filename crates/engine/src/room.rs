@@ -15,6 +15,8 @@ pub enum Action {
     Playlist { name: Option<String>, tracks: Vec<TrackInput> },
     Start,
     Place { slot: i64 },
+    /// The spot a player is leaning towards (or `None`), used if their think time runs out.
+    Select { slot: Option<i64> },
     Skip,
     EndClip,
     EndGame,
@@ -42,6 +44,8 @@ pub struct Room {
     nudge_ms: u64,
     /// When the current clip ends (host clock).
     clip_ends_at: Option<u64>,
+    /// When think time runs out and anyone still deciding is placed automatically.
+    think_ends_at: Option<u64>,
     /// When the next song starts, once the clip is over and everyone placed.
     advance_at: Option<u64>,
     rng: Rng,
@@ -67,6 +71,7 @@ impl Room {
             clip_done: false,
             nudge_ms: 0,
             clip_ends_at: None,
+            think_ends_at: None,
             advance_at: None,
             rng: Rng::new(seed),
         };
@@ -93,7 +98,7 @@ impl Room {
     fn add_player(&mut self, id: String, name: &str) {
         let name = text(Some(name), NAME_MAX).trim().to_string();
         let name = if name.is_empty() { format!("Player {}", self.players.len() + 1) } else { name };
-        self.players.push(Player { id, name, slots: Vec::new(), online: true });
+        self.players.push(Player { id, name, slots: Vec::new(), online: true, tentative: None, auto_placed: None });
     }
 
     /// The transport reports connects and disconnects here.
@@ -149,7 +154,14 @@ impl Room {
                 let k = usize::try_from(slot).ok().filter(|&k| k < p.slots.len() && p.slots[k].is_none());
                 let Some(k) = k else { return Err(GameError("That spot is taken.".into())) };
                 p.slots[k] = Some(idx);
+                p.tentative = None;
                 self.check_advance(now);
+            }
+            Action::Select { slot } => {
+                need(playing, "Not placing songs right now.")?;
+                let idx = self.idx;
+                let p = self.players.iter_mut().find(|p| p.id == actor).expect("checked above");
+                p.tentative = slot.and_then(|s| usize::try_from(s).ok()).map(|s| (idx, s));
             }
             Action::Skip => {
                 need(host && playing && !self.clip_done, "Only the host can skip ahead.")?;
@@ -158,9 +170,7 @@ impl Room {
             }
             Action::EndClip => {
                 need(host && playing, "Only the host can end the clip.")?;
-                self.clip_ends_at = None;
-                self.clip_done = true;
-                self.check_advance(now);
+                self.end_clip(now);
             }
             Action::EndGame => {
                 need(host && playing, "Only the host can end the game.")?;
@@ -201,9 +211,12 @@ impl Room {
     pub fn tick(&mut self, now: u64) -> bool {
         let mut changed = false;
         if self.clip_ends_at.is_some_and(|t| now >= t) {
-            self.clip_ends_at = None;
-            self.clip_done = true;
-            self.check_advance(now);
+            self.end_clip(now);
+            changed = true;
+        }
+        if self.think_ends_at.is_some_and(|t| now >= t) {
+            self.think_ends_at = None;
+            self.auto_place(now);
             changed = true;
         }
         if self.advance_at.is_some_and(|t| now >= t) {
@@ -222,10 +235,12 @@ impl Room {
 
     /// The earliest time `tick` has work to do.
     pub fn next_deadline(&self) -> Option<u64> {
-        match (self.clip_ends_at, self.advance_at) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
-        }
+        [self.clip_ends_at, self.think_ends_at, self.advance_at].into_iter().flatten().min()
+    }
+
+    /// When think time runs out, if it's running.
+    pub fn think_ends_at(&self) -> Option<u64> {
+        self.think_ends_at
     }
 
     pub fn advancing(&self) -> bool {
@@ -246,7 +261,42 @@ impl Room {
 
     fn clear_timers(&mut self) {
         self.clip_ends_at = None;
+        self.think_ends_at = None;
         self.advance_at = None;
+    }
+
+    /// The clip is over. Anyone still deciding gets the think timer.
+    fn end_clip(&mut self, now: u64) {
+        self.clip_ends_at = None;
+        self.clip_done = true;
+        if !self.all_placed() && self.think_ends_at.is_none() {
+            self.think_ends_at = Some(now + u64::from(self.settings.think) * 1000);
+        }
+        self.check_advance(now);
+    }
+
+    /// Think time ran out: place everyone still deciding in their selected spot, or a random open one.
+    fn auto_place(&mut self, now: u64) {
+        let idx = self.idx;
+        for i in 0..self.players.len() {
+            let p = &self.players[i];
+            if p.slots.contains(&Some(idx)) {
+                continue;
+            }
+            let open: Vec<usize> = (0..p.slots.len()).filter(|&k| p.slots[k].is_none()).collect();
+            if open.is_empty() {
+                continue;
+            }
+            let chosen = match p.tentative {
+                Some((song, slot)) if song == idx && open.contains(&slot) => slot,
+                _ => open[self.rng.below(open.len() as u64) as usize],
+            };
+            let p = &mut self.players[i];
+            p.slots[chosen] = Some(idx);
+            p.tentative = None;
+            p.auto_placed = Some(idx);
+        }
+        self.check_advance(now);
     }
 
     fn start_song(&mut self, i: usize, now: u64) {
@@ -289,6 +339,7 @@ impl Room {
         if self.phase != Phase::Playing || !self.clip_done || !self.all_placed() || self.advance_at.is_some() {
             return;
         }
+        self.think_ends_at = None;
         self.advance_at = Some(now + ADVANCE_DELAY_MS);
     }
 }

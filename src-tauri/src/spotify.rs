@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use rspotify::model::{Market, PlayableId, PlayableItem, PlaylistId, TrackId};
+use rspotify::model::{ArtistId, Market, PlayableId, PlayableItem, PlaylistId, SearchResult, SearchType, TrackId};
 use rspotify::prelude::*;
 use rspotify::{AuthCodePkceSpotify, Config, Credentials, OAuth};
 use serde::Serialize;
@@ -19,6 +19,8 @@ pub struct SpotifyState {
     client: Mutex<Option<AuthCodePkceSpotify>>,
     /// Port of a login listener still waiting, so a retry can close it first.
     oauth_port: std::sync::Mutex<Option<u16>>,
+    /// Artist id -> photo URL (`None` if the artist has none). Lives for the session.
+    artist_images: std::sync::Mutex<std::collections::HashMap<String, Option<String>>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -53,6 +55,8 @@ pub struct Track {
     pub art: String,
     pub thumb: String,
     pub dur: u64,
+    #[serde(rename = "artistId")]
+    pub artist_id: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -232,8 +236,11 @@ pub async fn spotify_playlist(app: AppHandle, state: State<'_, SpotifyState>, li
     let id = parse_playlist_id(&link).ok_or("That doesn't look like a Spotify playlist link.")?;
     let guard = client(&app, &state).await?;
     let c = guard.as_ref().ok_or("Log into Spotify first.")?;
-    let pid = PlaylistId::from_id(id).map_err(err)?;
+    load_playlist(c, id).await
+}
 
+async fn load_playlist(c: &AuthCodePkceSpotify, id: &str) -> CmdResult<LoadedPlaylist> {
+    let pid = PlaylistId::from_id(id).map_err(err)?;
     let playlist = c.playlist(pid.clone(), None, Some(Market::FromToken)).await.map_err(playlist_err)?;
     let mut seen = HashSet::new();
     let mut tracks = Vec::new();
@@ -258,6 +265,98 @@ pub async fn spotify_playlist(app: AppHandle, state: State<'_, SpotifyState>, li
     }
     Ok(LoadedPlaylist { name: playlist.name, tracks })
 }
+
+/// A random mix for a genre in `config::GENRES`, named "<Genre> (random mix)".
+#[tauri::command]
+pub async fn spotify_genre(app: AppHandle, state: State<'_, SpotifyState>, key: String) -> CmdResult<LoadedPlaylist> {
+    let genre = GENRES.iter().find(|g| g.key == key).ok_or("Unknown genre.")?;
+    let guard = client(&app, &state).await?;
+    let c = guard.as_ref().ok_or("Log into Spotify to use genres.")?;
+    let name = format!("{} (random mix)", genre.name);
+
+    if let Some(id) = genre.playlist
+        && let Ok(pl) = load_playlist(c, id).await
+        && pl.tracks.len() >= MIN_TRACKS
+    {
+        return Ok(LoadedPlaylist { name, tracks: pl.tracks });
+    }
+
+    // Spotify search has no "random", so read pages from random spots in the top results.
+    let mut offsets: Vec<u32> = (0..SEARCH_DEPTH / SEARCH_PAGE).map(|i| i * SEARCH_PAGE).collect();
+    shuffle(&mut offsets);
+    let mut seen = HashSet::new();
+    let mut tracks = Vec::new();
+    let mut last_err = None;
+    for offset in offsets.into_iter().take(SEARCH_PAGES) {
+        match c.search(genre.query, SearchType::Track, Some(Market::FromToken), None, Some(SEARCH_PAGE), Some(offset)).await {
+            Ok(SearchResult::Tracks(page)) => {
+                for t in &page.items {
+                    // Skip duplicate versions of the same song too.
+                    if let Some(track) = normalize(t)
+                        && seen.insert(track.uri.clone())
+                        && seen.insert(format!("{}|{}", track.name.to_lowercase(), track.artists.to_lowercase()))
+                    {
+                        tracks.push(track);
+                    }
+                }
+            }
+            Ok(_) => {}
+            Err(e) => last_err = Some(e.to_string()),
+        }
+    }
+    if tracks.len() < MIN_TRACKS {
+        return Err(last_err.unwrap_or_else(|| format!("Spotify didn't return enough {} songs. Try again.", genre.name)));
+    }
+    Ok(LoadedPlaylist { name, tracks })
+}
+
+/// Fewest songs a mix needs (matches the engine's rule).
+const MIN_TRACKS: usize = blind_rank_engine::rules::MIN_TRACKS;
+
+fn shuffle<T>(items: &mut [T]) {
+    let mut rng = blind_rank_engine::rng::Rng::new(getrandom::u64().unwrap_or(0));
+    rng.shuffle(items);
+}
+
+/// Artist photo URLs by artist id, for backgrounds. Unknown ids map to nothing.
+#[tauri::command]
+pub async fn spotify_artist_images(
+    app: AppHandle,
+    state: State<'_, SpotifyState>,
+    ids: Vec<String>,
+) -> CmdResult<std::collections::HashMap<String, String>> {
+    let mut out = std::collections::HashMap::new();
+    let mut missing = Vec::new();
+    {
+        let cache = state.artist_images.lock().expect("cache lock");
+        for id in ids.into_iter().take(ARTIST_BATCH) {
+            match cache.get(&id) {
+                Some(Some(url)) => {
+                    out.insert(id, url.clone());
+                }
+                Some(None) => {}
+                None => missing.push(id),
+            }
+        }
+    }
+    if missing.is_empty() {
+        return Ok(out);
+    }
+    let guard = client(&app, &state).await?;
+    let Some(c) = guard.as_ref() else { return Ok(out) };
+    for id in missing {
+        let Ok(aid) = ArtistId::from_id(id.as_str()) else { continue };
+        let url = c.artist(aid).await.ok().and_then(|a| a.images.first().map(|i| i.url.clone()));
+        if let Some(u) = &url {
+            out.insert(id.clone(), u.clone());
+        }
+        state.artist_images.lock().expect("cache lock").insert(id, url);
+    }
+    Ok(out)
+}
+
+/// Most artist lookups per call, to go easy on Spotify's rate limits.
+const ARTIST_BATCH: usize = 20;
 
 /// Spotify's max page size for playlist items.
 const PAGE_SIZE: u32 = 50;
@@ -286,6 +385,7 @@ fn normalize(t: &rspotify::model::FullTrack) -> Option<Track> {
         art: images.first().map(|i| i.url.clone()).unwrap_or_default(),
         thumb: images.last().map(|i| i.url.clone()).unwrap_or_default(),
         dur: t.duration.num_milliseconds().max(0) as u64,
+        artist_id: t.artists.first().and_then(|a| a.id.as_ref()).map(|id| id.id().to_string()).unwrap_or_default(),
     })
 }
 

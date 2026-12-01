@@ -33,6 +33,8 @@ pub struct Settings {
     pub start_mode: StartMode,
     /// Start point for `StartMode::Fixed`, in seconds.
     pub start_sec: u32,
+    /// Think time after each clip, in seconds.
+    pub think: u32,
 }
 
 impl Default for Settings {
@@ -42,6 +44,7 @@ impl Default for Settings {
             clip: CLIP_DEFAULT_S,
             start_mode: StartMode::Auto,
             start_sec: START_SEC_DEFAULT,
+            think: THINK_DEFAULT_S,
         }
     }
 }
@@ -54,6 +57,7 @@ pub struct SettingsInput {
     pub clip: Option<f64>,
     pub start_mode: Option<StartMode>,
     pub start_sec: Option<f64>,
+    pub think: Option<f64>,
 }
 
 impl SettingsInput {
@@ -64,6 +68,7 @@ impl SettingsInput {
             clip: clamp(self.clip, CLIP_MIN_S, CLIP_MAX_S, prev.clip),
             start_mode: self.start_mode.unwrap_or(prev.start_mode),
             start_sec: clamp(self.start_sec, START_SEC_MIN, START_SEC_MAX, prev.start_sec),
+            think: clamp(self.think, THINK_MIN_S, THINK_MAX_S, prev.think),
         }
     }
 }
@@ -81,6 +86,9 @@ pub struct Track {
     pub thumb: String,
     /// Track length in ms.
     pub dur: u64,
+    /// Main artist's Spotify id (may be empty), for artist photos.
+    #[serde(default)]
+    pub artist_id: String,
 }
 
 /// A track as it arrives from a client.
@@ -92,6 +100,8 @@ pub struct TrackInput {
     pub art: Option<String>,
     pub thumb: Option<String>,
     pub dur: Option<f64>,
+    #[serde(rename = "artistId")]
+    pub artist_id: Option<String>,
 }
 
 impl TrackInput {
@@ -107,6 +117,7 @@ impl TrackInput {
             art: https(self.art.as_deref()),
             thumb: https(self.thumb.as_deref()),
             dur: clamp_ms(self.dur),
+            artist_id: spotify_id(self.artist_id.as_deref()),
         })
     }
 }
@@ -131,6 +142,12 @@ pub struct Player {
     /// `slots[k] = Some(i)` means song `i` is ranked at spot `k`.
     pub slots: Vec<Option<usize>>,
     pub online: bool,
+    /// The spot they're leaning towards for song `.0`, used if think time runs out.
+    #[serde(default)]
+    pub tentative: Option<(usize, usize)>,
+    /// The last song that was placed for them automatically.
+    #[serde(default)]
+    pub auto_placed: Option<usize>,
 }
 
 /// The clip every device should be playing right now.
@@ -195,6 +212,13 @@ fn https(s: Option<&str>) -> String {
     }
 }
 
+fn spotify_id(s: Option<&str>) -> String {
+    match s {
+        Some(id) if !id.is_empty() && id.len() <= ID_MAX && id.chars().all(|c| c.is_ascii_alphanumeric()) => id.into(),
+        _ => String::new(),
+    }
+}
+
 fn valid_uri(uri: &str) -> bool {
     let alnum = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric());
     let digits = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
@@ -222,7 +246,7 @@ mod tests {
     #[test]
     fn settings_clamp_and_keep_previous() {
         let prev = Settings::default();
-        let s = SettingsInput { count: Some(999.0), clip: Some(2.4), start_mode: None, start_sec: Some(f64::NAN) }.clean(&prev);
+        let s = SettingsInput { count: Some(999.0), clip: Some(2.4), start_mode: None, start_sec: Some(f64::NAN), think: None }.clean(&prev);
         assert_eq!(s.count, COUNT_MAX);
         assert_eq!(s.clip, CLIP_MIN_S);
         assert_eq!(s.start_mode, StartMode::Auto);
