@@ -1,15 +1,17 @@
 // Optional add-on: when the room is playing the K-pop genre, the page background becomes a
 // moving collage. In the lobby and results it shows every group on the K-pop playlist; while a
-// song plays it shows only that artist's photo and their album covers. Delete this file to remove it.
+// song plays it shows only that artist's photo and their album covers from the playlist.
+// Delete this file to remove it.
 //
-// Where the photos come from, on each device:
-//  - Logged into Spotify with access to the playlist: every group on the playlist.
-//  - Logged in without access: the groups of songs played so far in this game.
-//  - Not logged in: album covers of songs played so far.
+// Everything comes from the K-pop playlist itself: each song's main artist (not featured
+// artists) and the covers of albums that are on the playlist. Nothing is searched for.
+//  - Logged into Spotify with access to the playlist: artist photos + playlist album covers.
+//  - Otherwise: just the album covers of songs played so far.
 (() => {
-  const CACHE_KEY = 'br.kpopArtistImages';
+  const CACHE_KEY = 'br.kpopArtistPhotos';
   const MAX_ARTISTS = 60;
 
+  try { localStorage.removeItem('br.kpopArtistImages'); } catch {} // older cache that could hold non-playlist images
   let cache = {};
   try { cache = JSON.parse(localStorage.getItem(CACHE_KEY)) || {}; } catch {}
   const saveCache = () => { try { localStorage.setItem(CACHE_KEY, JSON.stringify(cache)); } catch {} };
@@ -40,58 +42,54 @@
   const scenes = [...layer.querySelectorAll('.kb-scene')];
   let front = 0;
 
-  const groupImages = new Map(); // artist key -> photo url (for the "all groups" view)
-  let playlistArtists = null, playlistTried = false, loadingAll = false;
+  // From the playlist: track uri -> main artist id, and artist id -> { name, covers on the playlist }.
+  let playlist = null, playlistTried = false, loadingAll = false;
+  const photos = new Map(); // artist id -> photo url
   let mode = '', shownMode = '', shownKey = '', shownUrls = [];
 
   const isKpop = () => S?.playlist && S.playlist.name === genreMixName('kpop');
   const unique = urls => [...new Set(urls.filter(Boolean))];
   const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
 
-  /* ---------- Spotify lookups (cached in this browser) ---------- */
-  async function readPlaylistArtists() {
-    const out = new Map();
+  /* ---------- Spotify lookups ---------- */
+  async function readPlaylist() {
     for (const ep of ['items', 'tracks']) {
       try {
+        const byUri = new Map(), artists = new Map();
         let next = `/playlists/${GENRES.kpop.playlist}/${ep}?limit=50`;
         while (next) {
           const page = await api(next);
           for (const it of page.items || []) {
-            for (const a of (it.item || it.track)?.artists || []) if (a.id && !out.has(a.id)) out.set(a.id, { id: a.id, name: a.name });
+            const t = it.item || it.track;
+            const main = t?.artists?.[0];
+            if (!t?.uri || !main?.id) continue;
+            byUri.set(t.uri, main.id);
+            if (!artists.has(main.id)) artists.set(main.id, { id: main.id, name: main.name, covers: new Set() });
+            const cover = t.album?.images?.[0]?.url;
+            if (cover) artists.get(main.id).covers.add(cover);
           }
           next = page.next;
         }
-        return [...out.values()];
-      } catch (e) { if (![403, 404, 410].includes(e.status)) return []; }
+        return { byUri, artists };
+      } catch (e) { if (![403, 404, 410].includes(e.status)) return null; }
     }
-    return [];
+    return null;
   }
 
-  // { id, photo } for an artist, found by id or by name.
-  async function artistInfo(a) {
-    const key = a.id || 'name:' + a.name.toLowerCase();
-    if (cache[key] && typeof cache[key] === 'object') return cache[key];
-    let artist = a.id ? await api(`/artists/${a.id}`).catch(() => null) : null;
-    if (!artist?.images?.length) {
-      const known = playlistArtists?.find(p => p.name.toLowerCase() === a.name.toLowerCase());
-      if (known && !a.id) return artistInfo(known);
-      const r = await api(`/search?type=artist&limit=1&q=${encodeURIComponent(a.name)}`).catch(() => null);
-      artist = r?.artists?.items?.[0];
+  async function artistPhoto(id) {
+    if (photos.has(id)) return photos.get(id);
+    if (!(id in cache)) {
+      const artist = await api(`/artists/${id}`).catch(() => null);
+      cache[id] = artist?.images?.[0]?.url || null;
+      saveCache();
     }
-    cache[key] = { id: artist?.id || a.id || null, photo: artist?.images?.[0]?.url || null };
-    saveCache();
-    return cache[key];
+    photos.set(id, cache[id]);
+    return cache[id];
   }
 
-  async function albumCovers(id, name) {
-    const key = 'albums:' + (id || name.toLowerCase());
-    if (Array.isArray(cache[key])) return cache[key];
-    let items = [];
-    if (id) items = (await api(`/artists/${id}/albums?include_groups=album,single&limit=20`).catch(() => null))?.items || [];
-    if (!items.length) items = (await api(`/search?type=album&limit=10&q=${encodeURIComponent(`artist:"${name}"`)}`).catch(() => null))?.albums?.items || [];
-    cache[key] = unique(items.map(al => al.images?.[0]?.url));
-    saveCache();
-    return cache[key];
+  async function ensurePlaylist(loggedIn) {
+    if (loggedIn && !playlistTried) { playlistTried = true; playlist = await readPlaylist(); }
+    return playlist;
   }
 
   /* ---------- what to show ---------- */
@@ -99,38 +97,31 @@
     if (loadingAll) return;
     loadingAll = true;
     try {
-      if (loggedIn && !playlistTried) { playlistTried = true; playlistArtists = await readPlaylistArtists(); }
-      if (loggedIn) {
-        const artists = playlistArtists?.length ? playlistArtists
-          : (S.songs || []).flatMap(s => s.artists.split(', ')).filter(Boolean).map(name => ({ name }));
-        const todo = artists.filter(a => !groupImages.has(a.id || a.name)).slice(0, MAX_ARTISTS - groupImages.size);
-        for (let i = 0; i < todo.length; i += 4) { // a few at a time, to go easy on Spotify's rate limits
-          const batch = todo.slice(i, i + 4);
-          const infos = await Promise.all(batch.map(artistInfo));
-          batch.forEach((a, j) => groupImages.set(a.id || a.name, infos[j].photo));
-          if (mode === 'all' && (shownMode !== 'all' || i + 4 >= todo.length)) show('all', unique([...groupImages.values()]));
+      const pl = await ensurePlaylist(loggedIn);
+      if (pl) {
+        const ids = [...pl.artists.keys()].slice(0, MAX_ARTISTS);
+        for (let i = 0; i < ids.length; i += 4) { // a few at a time, to go easy on Spotify's rate limits
+          await Promise.all(ids.slice(i, i + 4).map(artistPhoto));
+          if (mode === 'all' && shownMode !== 'all') show('all', unique(ids.map(id => photos.get(id))));
         }
-      } else {
-        for (const s of S.songs || []) if (s.art) groupImages.set(s.uri, s.art);
+        if (mode === 'all') show('all', unique(ids.map(id => photos.get(id))));
+      } else if (mode === 'all') {
+        show('all', unique((S.songs || []).map(s => s.art)));
       }
-      if (mode === 'all') show('all', unique([...groupImages.values()]));
     } finally { loadingAll = false; }
   }
 
-  // Only the artist(s) of the song playing: their photo, sprinkled between their album covers.
+  // Only the main artist of the song playing: their photo, sprinkled between their playlist covers.
   async function focusImages(song, loggedIn) {
-    if (!loggedIn) return unique([song.art]);
-    const photos = [], covers = [song.art];
-    for (const name of song.artists.split(', ').filter(Boolean).slice(0, 3)) {
-      const info = await artistInfo({ name });
-      photos.push(info.photo);
-      covers.push(...await albumCovers(info.id, name));
-    }
-    const p = unique(photos), c = unique(covers);
-    if (!p.length) return c;
+    const pl = await ensurePlaylist(loggedIn);
+    const id = pl?.byUri.get(song.uri);
+    if (!id) return unique([song.art]);
+    const photo = await artistPhoto(id);
+    const covers = unique([song.art, ...pl.artists.get(id).covers]);
+    if (!photo) return covers;
     const out = [];
-    c.forEach((url, i) => { if (i % 2 === 0) out.push(p[(i / 2) % p.length]); out.push(url); });
-    return out.length ? out : p;
+    covers.forEach((url, i) => { if (i % 2 === 0) out.push(photo); out.push(url); });
+    return out;
   }
 
   /* ---------- drawing ---------- */

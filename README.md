@@ -56,4 +56,4 @@ Yes. Each device logs in on its own, and its Spotify token never leaves that dev
 
 Any `.js` file in `addons/` is loaded after the app. Delete a file to remove it.
 
-- `addons/kpop-bg.js`: in K-pop games, the background becomes a moving collage of group photos. While a song plays, it shows only that artist's photo and album covers. Photos come from each player's own Spotify login. Without one, it shows the cover of the song playing.
+- `addons/kpop-bg.js`: in K-pop games, the background becomes a moving collage of group photos. While a song plays, it shows only that artist's photo and album covers. Everything comes from the K-pop playlist: each song's main artist (not featured artists) and only album covers that are on the playlist. Without access to the playlist, it shows the covers of songs played so far.
