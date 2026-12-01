@@ -67,6 +67,13 @@ jobs:
         run: |
           version=$(jq -r .version src-tauri/tauri.conf.json)
           [ "${TAG#v}" = "$version" ] || echo "::warning::Tag $TAG doesn't match version $version in src-tauri/tauri.conf.json."
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: UI tests
+        run: npx vitest run
       - name: Install Linux packages
         run: sudo apt-get update -q && echo "$LINUX_PACKAGES" | xargs sudo apt-get install -y -q
       - uses: dtolnay/rust-toolchain@stable
