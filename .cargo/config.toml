@@ -1,0 +1,3 @@
+[alias]
+# cargo build-app: build a shareable app for the OS you run it on. See xtask/src/main.rs.
+build-app = "run --quiet -p xtask -- build-app"

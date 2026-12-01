@@ -1,0 +1,28 @@
+[package]
+name = "blind-rank"
+description = "Blind-rank songs from a Spotify playlist with friends"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+name = "blind_rank_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+blind-rank-engine = { path = "../crates/engine" }
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-oauth = "2"
+rspotify = { version = "0.16", default-features = false, features = ["client-reqwest", "reqwest-rustls-tls"] }
+serde.workspace = true
+serde_json.workspace = true
+tokio = { version = "1", features = ["sync", "time", "macros", "rt-multi-thread"] }
+iroh = "1.5"
+sha2 = "0.10"
+url = "2"
+getrandom = "0.3"
+chrono = "0.4"
