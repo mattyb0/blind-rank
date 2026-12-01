@@ -1,5 +1,5 @@
 # Builds Blind Rank for Linux, Windows and macOS with `cargo build-app`, and
-# optionally publishes a GitHub Release. Manual only: Actions > Release > Run workflow.
+# publishes a GitHub Release as soon as the builds pass (unless told otherwise). Manual only: Actions > Release > Run workflow.
 # Versions are calendar versions picked at run time: YEAR.MONTH.N (2026.12.1, 2026.12.2,
 # then 2027.1.1). See docs/releasing.md.
 name: Release
@@ -8,10 +8,10 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: "none = files only (on the run page), draft = draft GitHub Release, published = public release"
+        description: "published = GitHub Release as soon as the builds pass, draft = draft to publish by hand, none = files only (on the run page)"
         type: choice
-        options: [none, draft, published]
-        default: none
+        options: [published, draft, none]
+        default: published
 
 # Two manual runs queue up instead of racing each other for the same version number.
 concurrency:
