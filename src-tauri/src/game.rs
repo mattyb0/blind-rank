@@ -1,94 +1,82 @@
-//! Hosts a room on this machine. For now only this device plays in it; the network
-//! transport (iroh) will feed remote players' actions into the same `Room`.
+//! Tauri commands for rooms. The work happens in `session.rs`.
 
-use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::path::Path;
+use std::sync::Arc;
 
-use blind_rank_engine::rng::Rng;
-use blind_rank_engine::{Action, Effect, Room, Settings, View};
-use tauri::{AppHandle, Emitter, State};
+use iroh::SecretKey;
+use serde_json::Value;
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::config::*;
+use crate::session::{Network, Session, Sink};
 
-#[derive(Default)]
-pub struct Hosted {
-    room: Option<Room>,
-    /// This device's player id.
-    me: String,
-}
+struct UiSink(AppHandle);
 
-#[derive(Default, Clone)]
-pub struct GameState(Arc<Mutex<Hosted>>);
+impl Sink for UiSink {
+    fn view(&self, view: Option<Value>) {
+        let _ = self.0.emit(ROOM_EVENT, view);
+    }
 
-pub fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
-}
-
-fn seed() -> u64 {
-    getrandom::u64().unwrap_or_else(|_| now_ms())
-}
-
-fn new_id(rng: &mut Rng) -> String {
-    format!("{:016x}", rng.next_u64())
-}
-
-fn room_code(rng: &mut Rng) -> String {
-    (0..ROOM_CODE_LEN)
-        .map(|_| ROOM_CODE_ALPHABET[rng.below(ROOM_CODE_ALPHABET.len() as u64) as usize] as char)
-        .collect()
-}
-
-impl GameState {
-    /// Run room deadlines (clip end, next song) and push the new view to the UI.
-    pub fn spawn_ticker(&self, app: AppHandle) {
-        let state = self.clone();
-        tauri::async_runtime::spawn(async move {
-            let mut interval = tokio::time::interval(TICK_INTERVAL);
-            loop {
-                interval.tick().await;
-                let view = {
-                    let mut h = state.0.lock().expect("game lock");
-                    let me = h.me.clone();
-                    let now = now_ms();
-                    h.room.as_mut().and_then(|room| room.tick(now).then(|| room.view(&me, now)))
-                };
-                if let Some(view) = view {
-                    let _ = app.emit(ROOM_EVENT, view);
-                }
-            }
-        });
+    fn error(&self, message: String) {
+        let _ = self.0.emit(ERROR_EVENT, message);
     }
 }
 
-#[tauri::command]
-pub fn game_create(state: State<'_, GameState>, name: String) -> View {
-    let mut rng = Rng::new(seed());
-    let me = new_id(&mut rng);
-    let room = Room::new(room_code(&mut rng), me.clone(), &name, Settings::default(), rng.next_u64());
-    let mut h = state.0.lock().expect("game lock");
-    let view = room.view(&me, now_ms());
-    *h = Hosted { room: Some(room), me };
-    view
+/// This device's iroh key, created on first run. A second copy on the same machine
+/// (`BLIND_RANK_INSTANCE=2`) gets its own key so it counts as a different player.
+fn load_key(data_dir: &Path) -> Result<SecretKey, String> {
+    let file = match std::env::var(INSTANCE_ENV) {
+        Ok(n) if !n.is_empty() => format!("{n}-{KEY_FILE}"),
+        _ => KEY_FILE.to_string(),
+    };
+    let path = data_dir.join(file);
+    if let Ok(bytes) = std::fs::read(&path)
+        && let Ok(bytes) = <[u8; 32]>::try_from(bytes.as_slice())
+    {
+        return Ok(SecretKey::from_bytes(&bytes));
+    }
+    let key = SecretKey::generate();
+    std::fs::create_dir_all(data_dir).map_err(|e| e.to_string())?;
+    std::fs::write(&path, key.to_bytes()).map_err(|e| e.to_string())?;
+    Ok(key)
 }
 
-#[tauri::command]
-pub fn game_view(state: State<'_, GameState>) -> Option<View> {
-    let h = state.0.lock().expect("game lock");
-    h.room.as_ref().map(|r| r.view(&h.me, now_ms()))
-}
-
-/// Apply one action from this device's player. Returns the new view, or `None` if the room closed.
-#[tauri::command]
-pub fn game_act(state: State<'_, GameState>, action: Action) -> Result<Option<View>, String> {
-    let mut h = state.0.lock().expect("game lock");
-    let me = h.me.clone();
-    let now = now_ms();
-    let room = h.room.as_mut().ok_or("You're not in a room.")?;
-    match room.act(&me, action, now).map_err(|e| e.0)? {
-        Effect::Closed => {
-            h.room = None;
-            Ok(None)
+pub fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    let key = load_key(&app.path().app_data_dir()?)?;
+    let session = Session::new(Arc::new(UiSink(app.clone())), key, Network::Public);
+    let ticker = session.clone();
+    tauri::async_runtime::spawn(async move {
+        let mut interval = tokio::time::interval(TICK_INTERVAL);
+        loop {
+            interval.tick().await;
+            ticker.tick();
         }
-        Effect::None | Effect::Kicked(_) => Ok(Some(room.view(&me, now))),
-    }
+    });
+    app.manage(session);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn game_create(session: State<'_, Session>, name: String) -> Result<Value, String> {
+    session.host(&name).await
+}
+
+#[tauri::command]
+pub async fn game_join(session: State<'_, Session>, ticket: String, name: String) -> Result<Value, String> {
+    session.join(&ticket, &name).await
+}
+
+#[tauri::command]
+pub async fn game_ticket(session: State<'_, Session>) -> Result<String, String> {
+    session.ticket().await
+}
+
+#[tauri::command]
+pub fn game_view(session: State<'_, Session>) -> Option<Value> {
+    session.view()
+}
+
+#[tauri::command]
+pub fn game_act(session: State<'_, Session>, action: Value) -> Result<Option<Value>, String> {
+    session.act(action)
 }

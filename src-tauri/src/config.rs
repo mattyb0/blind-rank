@@ -42,3 +42,16 @@ pub const ROOM_EVENT: &str = "room-view";
 /// Letters used in room codes (no I, L, O to avoid mix-ups).
 pub const ROOM_CODE_ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ";
 pub const ROOM_CODE_LEN: usize = 4;
+
+/// Event name for errors the UI should show (e.g. a refused action from the host).
+pub const ERROR_EVENT: &str = "room-error";
+
+/// Give up connecting to a host, or waiting for its first reply, after this long.
+pub const JOIN_TIMEOUT: Duration = Duration::from_secs(20);
+/// How long a closing connection waits for its last message to go out.
+pub const LEAVE_FLUSH: Duration = Duration::from_secs(2);
+
+/// This device's iroh identity (its player id in online rooms), in the app data folder.
+pub const KEY_FILE: &str = "iroh_secret.key";
+/// Set to run a second copy on one machine with its own identity, e.g. `BLIND_RANK_INSTANCE=2`.
+pub const INSTANCE_ENV: &str = "BLIND_RANK_INSTANCE";
