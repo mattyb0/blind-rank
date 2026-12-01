@@ -7,11 +7,19 @@
 1. On GitHub, open **Actions > Release > Run workflow**, and pick the branch (usually `main`).
 2. Choose **release**:
    - `none`: just build. The three files appear under **Artifacts** on the run page for 14 days.
-   - `draft`: also make a draft GitHub Release, which only collaborators see until someone publishes it.
-   - `published`: make a public release straight away.
-3. For `draft` or `published`, set **tag** (e.g. `v0.1.0`). The workflow creates the tag on the commit it built. Bump `version` in `src-tauri/tauri.conf.json` first, or the run warns that they don't match.
+   - `draft`: also make a draft GitHub Release, which only collaborators with write access see until someone publishes it.
+   - `published`: publish the release straight away. The repo is private, so only people with access to it can see releases. Send friends the files themselves.
 
-Or from a terminal: `gh workflow run release.yml -f release=draft -f tag=v0.1.0`.
+Or from a terminal: `gh workflow run release.yml -f release=draft`.
+
+## Versions
+
+Releases use calendar versions, picked when the workflow runs: **YEAR.MONTH.N**, where N counts that month's releases from 1. So December 2026 goes `2026.12.1`, `2026.12.2`, …, and January starts again at `2027.1.1`. Months have no leading zero, so every version is valid semver (Tauri, Cargo, Windows file versions and macOS bundles all need that).
+
+- The first job lists every release, drafts included, and every tag, and takes the next number (`.github/scripts/next-version.sh`, tested by `next-version.test.sh`). Drafts count because they have no git tag until they're published. Two runs never get the same number, because runs queue one at a time.
+- Each build stamps the version into `src-tauri/tauri.conf.json` on the runner before building, so it shows in the Windows file properties and in macOS's About. It isn't committed back: the `version` in the repo (`0.1.0`) is a placeholder that local builds carry.
+- A `draft` or `published` run tags the built commit `vYEAR.MONTH.N` and names the release "Blind Rank YEAR.MONTH.N". A `none` run reports the number it would use, but doesn't use it up.
+- The app version says nothing about which builds can play together. That's the protocol id (`blind-rank/1` in `crates/rooms/src/protocol.rs`), which only changes when the wire format breaks.
 
 The run tests the workspace on Linux, then runs `cargo build-app` on each OS, the same command as a local build. It checks each file (`.github/scripts/check-release.sh`) before uploading it. You can run that check on a local build too: `bash .github/scripts/check-release.sh release/*`.
 

@@ -2,6 +2,10 @@
 
 Newest first. Each entry: the decision, why, and what was rejected.
 
+## 2026-12-01: Calendar versions, picked by the release workflow
+
+Releases are numbered YEAR.MONTH.N (2026.12.1, 2026.12.2, then 2027.1.1), worked out when the Release workflow runs and stamped into the build, rather than bumped by hand in three files. Nobody has to remember to bump anything, the number says when a build is from, and it can't drift from the tag. Months have no leading zero so the version stays valid semver. Rejected: manual semver (three files to keep in sync, and the old workflow only warned on a mismatch), and committing the stamped version back (noise commits and a write token in every run).
+
 ## 2026-12-01: The Spotify Client ID lives in the release workflow, not a secret
 
 The owner's Client ID is set as `SPOTIFY_CLIENT_ID` at the top of `.github/workflows/release.yml`. A Client ID isn't a secret: login uses PKCE with no client secret, and every build contains the ID anyway. In the file it's visible to collaborators and changes with a normal commit; the repo is private, so it isn't public. Rejected: a repo secret (only changeable through settings, and invisible to collaborators checking which Spotify app a build uses). Local builds still take the ID from `.env`.
