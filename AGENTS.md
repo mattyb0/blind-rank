@@ -16,7 +16,8 @@ Blind Rank: friends rank songs from a Spotify playlist "blind". Each song plays 
 | `src-tauri/` | Desktop app: Spotify (`spotify.rs`), this device's room (`session.rs`), transports (`p2p.rs` iroh, `ws.rs` server). |
 | `xtask/` | Project commands behind cargo aliases (`cargo build-app`). |
 | `ui/` | Frontend (Vite + Vue 3 + Nuxt UI). Built to `dist/`. |
-| `docs/` | Architecture, roadmap, decisions, Spotify notes. Planning lives here. |
+| `docs/` | Architecture, roadmap, decisions, Spotify notes, releasing. Planning lives here. |
+| `.github/` | The manual release workflow. See `docs/releasing.md`. |
 
 ## Commands
 

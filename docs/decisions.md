@@ -2,6 +2,10 @@
 
 Newest first. Each entry: the decision, why, and what was rejected.
 
+## 2026-11-30: Release builds: a manual workflow that runs `cargo build-app`
+
+`.github/workflows/release.yml` runs only from `workflow_dispatch`, because the repo is private and macOS minutes cost ten times Linux ones. It tests once on Linux, then runs `cargo build-app` on one runner per OS, so CI and local builds can't drift, and publishes with `gh release`. macOS is Apple Silicon only: a universal build compiles everything twice, roughly doubling the macOS minutes, for Intel Macs that are almost gone. The app is ad-hoc signed (`signingIdentity: "-"`), because a completely unsigned app is reported as "damaged" on Apple Silicon. Notarizing needs a paid Apple account, so it's left for later. The AppImage is built on Ubuntu 22.04 for older glibc, and every file goes through `.github/scripts/check-release.sh` after a broken AppRun download once ended up inside an AppImage. Rejected: `tauri-apps/tauri-action` (a second build recipe beside the xtask, with its own file names and bundles), building the frontend once and sharing it (Vite takes seconds, less than an extra job), and running on push (pays for every commit).
+
 ## 2026-11-30: A calm backdrop, Vue's own transitions, and UI tests with render counts
 
 The scrolling cover/artist collage was dropped. It rebuilt and cross-faded whenever its picture list changed (an artist photo loading was enough), tiled one or two pictures over and over, and kept large layers animating, which made the app laggy. The backdrop is now two slow gradients and an album-art glow that only changes with the song. Phase changes use Vue's `<Transition>`, and list changes `<TransitionGroup>`, rather than a rewrite or a custom animation system. Timer-driven UI re-renders only when its text changes, and the progress bar runs as a Web Animation from a directive. Vitest component tests check what players see and how often things render. Rejected: Playwright-style browser tests for now (slower, and Tauri's webview differs from the test browser anyway).

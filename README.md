@@ -29,7 +29,7 @@ To try it without Spotify, create a room and choose **Use demo songs**.
 cargo build-app
 ```
 
-This builds for the OS you run it on and puts one file in `release/`: a `.exe` on Windows, an `.AppImage` on Linux, a `.dmg` on macOS. Send that file to friends on the same OS. The Spotify Client ID from `.env` is baked in.
+This builds for the OS you run it on and puts one file in `release/`: a `.exe` on Windows, an `.AppImage` on Linux, a `.dmg` on macOS. Send that file to friends on the same OS. The Spotify Client ID from `.env` is baked in. To build all three at once on GitHub, see [docs/releasing.md](docs/releasing.md).
 
 ## Spotify
 
