@@ -4,28 +4,51 @@
 
 ```
  UI (ui/, Vue + Nuxt UI)
-   │  invoke commands / listen for "room-view"
+   │  ui/src/api.js: one backend interface
+   ├─ backend/tauri.js  desktop: Tauri commands + "room-view" events
+   └─ backend/web.js    browser: websocket to the server that served the page
    ▼
- Desktop app (src-tauri/)
-   ├─ spotify.rs  login, playlists, Spotify Connect playback (this device only)
-   ├─ game.rs     Tauri commands + events for rooms
-   ├─ session.rs  host (runs a Room, ticks it) or guest (relays to a host)
-   └─ net.rs      iroh wire protocol  ◀──── QUIC ────▶  other players' apps
+ Desktop app (src-tauri/)                       Server (crates/server/)
+   ├─ spotify.rs  login, playback (this device)    axum: websockets at /ws,
+   ├─ game.rs     Tauri commands + events           optionally the built UI
+   ├─ session.rs  this device's place in a room    one RoomHost per room code
+   ├─ p2p.rs      iroh transport  ◀── QUIC ──▶ other desktop apps
+   └─ ws.rs       websocket transport ──────────▶ server
+         │                                          │
+         ▼                                          ▼
+ Rooms (crates/rooms/)  RoomHost, serve(), Link, wire messages. No networking.
          │
          ▼
  Engine (crates/engine/)  pure rules: Room, Action, View
 ```
 
-`session.rs` holds this device's place in a room: **host** (runs the `Room`) or **guest** (relays to a remote host). `net.rs` is the wire protocol. `game.rs` turns both into Tauri commands and events.
+**A room runs in exactly one place**: on the host's desktop (peer to peer) or on the server. Wherever it runs, a `RoomHost` owns the engine `Room` and one `Link` per connected player, and sends each player only their own view. Transports just turn their connections into links (`frames.rs` for byte streams, websocket pumps in `ws.rs` and the server), so adding a transport doesn't touch game code.
 
-## Online play (iroh)
+`session.rs` holds this device's place in a room: **hosting peer to peer** (it owns a `RoomHost`, and its own player is a link straight to the UI), or **a player** in a room run elsewhere, reached over iroh or on a server. Creating a room on a server makes you a player there; the server runs the engine.
 
-- Every install has an iroh keypair (`iroh_secret.key` in the app data folder). Its public key, the **EndpointId**, is the device's player id when it joins rooms. QUIC authenticates it, so nobody can act as another player, and reconnecting keeps your board.
+## Wire protocol
+
+The same JSON messages on every transport (`crates/rooms/src/protocol.rs`), tagged on `t`:
+
+- Player → host: `hello { name, code?, token? }`, `create { name, token }` (servers only), `act { action }`.
+- Host → player: `view { view }`, `error { message }`, `kicked`, `closed`.
+- iroh: ALPN `blind-rank/1`, one bidirectional stream per player, frames of `u32` big-endian length + JSON. The connection picks the room and proves the player id, so `hello` carries just a name.
+- Websockets: one JSON text message each, at `/ws`. The first message is `create` or `hello` with the room `code`. Players send a secret `token`; their id is `SHA-256("blind-rank/player-id/v1:" + token)` cut to 16 bytes, so rejoining keeps their board.
+
+## Online play, peer to peer (iroh)
+
+- Every install has an iroh keypair (`iroh_secret.key` in the app data folder). Its public key, the **EndpointId**, is the device's player id when it joins rooms. QUIC authenticates it, so nobody can act as another player, and reconnecting keeps your board. Its server token is derived from the same key.
 - A hosted room gets its **own endpoint**, keyed by `SHA-256("blind-rank/room-key/v1:" + code)`. Guests derive the same key from the **6-letter room code** they type, and iroh's default setup (n0 DNS/pkarr lookup) finds the host's relay and addresses from it.
 - A connection starts through a **relay** (encrypted end to end; the relay can't read it) and upgrades to a direct UDP path by hole punching when the network allows. No port forwarding.
-- Protocol: ALPN `blind-rank/1`, one bidirectional stream per guest, frames of `u32` big-endian length + JSON. Guest → host: `hello`, `act`. Host → guest: `view`, `error`, `kicked`, `closed`.
-- The host's machine *is* the game. If the host leaves, the room closes for everyone (the engine's host handover only applies to a future server-hosted mode).
+- The host's machine *is* the game. If the host leaves, the room closes for everyone.
 - Testing two players on one machine: run a second copy with `BLIND_RANK_INSTANCE=2` so it gets its own key.
+
+## Online play on a server
+
+- `npm run server` (or `cargo run -p blind-rank-server`) listens on `BLIND_RANK_ADDR` (default `0.0.0.0:8787`). `BLIND_RANK_UI=dist` also serves the built UI, so a browser can play.
+- If the host leaves, the next player becomes host (the engine's handover). The last one out closes the room, and a room nobody is connected to is dropped after 15 minutes.
+- Desktop: `api.createRoom(name, server)` / `api.joinRoom(code, name, server)` with a server URL. There's no UI for picking a server yet.
+- Browser dev: `npm run server` plus `npm run dev`, then open http://localhost:5174 in a browser (Vite forwards `/ws`). Spotify isn't available in the browser yet; use the demo playlist.
 
 ## Engine contract
 
