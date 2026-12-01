@@ -39,6 +39,7 @@ function cleanSettings(s = {}, prev = {}) {
     clip: clamp(s.clip, 5, 60, prev.clip ?? 15),
     startMode: ['auto', 'fixed', 'random'].includes(s.startMode) ? s.startMode : (prev.startMode ?? 'auto'),
     startSec: clamp(s.startSec, 0, 600, prev.startSec ?? 45),
+    think: clamp(s.think, 3, 120, prev.think ?? 15),
   };
 }
 
@@ -65,8 +66,9 @@ const placedCurrent = (room, p) => p.slots.includes(room.idx);
 const allPlaced = room => [...room.players.values()].every(p => placedCurrent(room, p));
 
 function clearTimers(room) {
-  clearTimeout(room.clipTimer); clearTimeout(room.advanceTimer);
-  room.clipTimer = room.advanceTimer = null;
+  clearTimeout(room.clipTimer); clearTimeout(room.advanceTimer); clearTimeout(room.thinkTimer);
+  room.clipTimer = room.advanceTimer = room.thinkTimer = null;
+  room.thinkEndsAt = null;
 }
 
 function startSong(room, i) {
@@ -83,12 +85,39 @@ function startClip(room) {
   const clipMs = room.settings.clip * 1000;
   room.play = { id: ++room.playSeq, uri: song.uri, startMs: clipStart(room, song), startedAt: Date.now(), clipMs };
   room.clipDone = false;
-  room.clipTimer = setTimeout(() => { room.clipDone = true; checkAdvance(room); broadcast(room); }, clipMs);
+  room.clipTimer = setTimeout(() => { endClip(room); broadcast(room); }, clipMs);
+}
+
+// When the clip ends, anyone still deciding gets the think timer. When it runs out, they're
+// placed in the spot they had selected, or a random open spot.
+function endClip(room) {
+  clearTimeout(room.clipTimer);
+  room.clipDone = true;
+  if (!allPlaced(room) && !room.thinkTimer) {
+    const ms = room.settings.think * 1000;
+    room.thinkEndsAt = Date.now() + ms;
+    room.thinkTimer = setTimeout(() => { room.thinkTimer = null; autoPlace(room); broadcast(room); }, ms);
+  }
+  checkAdvance(room);
+}
+
+function autoPlace(room) {
+  for (const p of room.players.values()) {
+    if (placedCurrent(room, p)) continue;
+    const open = p.slots.map((v, k) => (v == null ? k : -1)).filter(k => k >= 0);
+    const t = p.tentative;
+    const k = t && t.idx === room.idx && p.slots[t.slot] == null ? t.slot : open[crypto.randomInt(open.length)];
+    p.slots[k] = room.idx;
+    p.autoPlaced = room.idx;
+  }
+  checkAdvance(room);
 }
 
 // A song ends only when its clip has finished AND everyone has placed it.
 function checkAdvance(room) {
   if (room.phase !== 'playing' || !room.clipDone || !allPlaced(room) || room.advanceTimer) return;
+  clearTimeout(room.thinkTimer);
+  room.thinkTimer = room.thinkEndsAt = null;
   room.advanceTimer = setTimeout(() => {
     room.advanceTimer = null;
     const done = room.idx + 1;
@@ -109,7 +138,8 @@ function view(room, pid) {
     serverNow: Date.now(), code: room.code, you: pid, hostId: room.hostId, clientId: room.clientId,
     phase, settings: room.settings, playlist: room.playlist ? { name: room.playlist.name, count: room.playlist.tracks.length } : null,
     N: room.songs.length, idx: room.idx, half, songs: visibleSongs, play: phase === 'playing' ? room.play : null,
-    clipDone: room.clipDone, advancing: !!room.advanceTimer,
+    clipDone: room.clipDone, advancing: !!room.advanceTimer, thinkEndsAt: room.thinkEndsAt,
+    autoPlaced: room.players.get(pid)?.autoPlaced === room.idx,
     players: [...room.players.values()].map(p => ({
       id: p.id, name: p.name, online: p.conns.size > 0,
       placed: phase === 'playing' && placedCurrent(room, p),
@@ -138,7 +168,7 @@ function act(room, p, a) {
     case 'playlist': {
       need(isHost && room.phase !== 'playing', 'Only the host can pick the playlist.');
       const tracks = (Array.isArray(a.tracks) ? a.tracks.slice(0, 3000) : []).map(cleanTrack).filter(Boolean);
-      need(tracks.length >= 3, 'That playlist needs at least 3 playable songs.');
+      need(tracks.length >= 3, 'Need at least 3 playable songs.');
       room.playlist = { name: str(a.name) || 'Playlist', tracks };
       break;
     }
@@ -161,6 +191,9 @@ function act(room, p, a) {
       checkAdvance(room);
       break;
     }
+    case 'select': // the spot a player is leaning towards, used if their think time runs out
+      p.tentative = Number.isInteger(a.slot) ? { idx: room.idx, slot: a.slot } : null;
+      return;
     case 'skip':
       need(isHost && room.phase === 'playing' && !room.clipDone, 'Only the host can skip ahead.');
       room.nudge += 15000;
@@ -168,9 +201,7 @@ function act(room, p, a) {
       break;
     case 'endclip':
       need(isHost && room.phase === 'playing', 'Only the host can end the clip.');
-      clearTimeout(room.clipTimer);
-      room.clipDone = true;
-      checkAdvance(room);
+      endClip(room);
       break;
     case 'endgame':
       need(isHost && room.phase === 'playing', 'Only the host can end the game.');

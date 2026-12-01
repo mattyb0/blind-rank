@@ -4,9 +4,9 @@ Blind-rank songs from your own Spotify playlist with friends, each on their own 
 
 ## How a game works
 
-1. The host creates a room, loads a playlist and sets the rules: how many songs, how long each clip plays (5–60s), and where clips start.
+1. The host creates a room and picks the songs: either a playlist link, or a genre (Rock, K-pop or 2010s pop) for a random mix found with Spotify search. Then the host sets the rules: how many songs, how long each clip plays (5–60s), think time (3–120s), and where clips start.
 2. Friends join with the 4-letter code or the share link (up to 8 players).
-3. Each song shows its title and artist. You get the **full clip** to decide. A song only moves on once the clip is over **and** everyone has locked it in. The host can skip ahead 15s or end a clip early.
+3. Each song shows its title and artist. You get the **full clip** to decide, plus the **think time** once it ends. Anyone who hasn't locked in when think time runs out is placed automatically: in the spot they had selected, or a random open spot if they hadn't picked one. The host can skip ahead 15s or end a clip early.
 4. For the first half of the game, other players' boards are hidden. You only see whether they've locked in yet.
 5. From the halfway point on, other boards show a filled bar in every spot that has a song ranked in it, but not which song. The song being placed right now isn't shown until the next one starts.
 6. **The big reveal** at the end: everyone's full lists, a group ranking, and which songs were unanimous or most divisive.

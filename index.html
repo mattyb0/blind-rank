@@ -26,6 +26,8 @@
   .logo .dot::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--bg); }
   .chip { font-size: 13px; padding: 5px 10px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
   .chip.on { color: var(--ok); border-color: #3ddc9755; }
+  .btn.genre.active { border-color: var(--accent); background: #ff4f8b1f; }
+  .think { color: var(--warn); font-weight: 700; }
   .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
   .card h2 { margin: 0 0 4px; font-size: 16px; display: flex; align-items: center; gap: 8px; }
@@ -186,12 +188,25 @@
       </div>
 
       <div class="card">
+        <h2>Or pick a genre</h2>
+        <p class="sub" id="genreSub">Plays a random mix of songs from that genre, picked fresh each time.</p>
+        <div class="row" style="flex-wrap:wrap">
+          <button class="btn genre" data-genre="rock">🎸 Rock</button>
+          <button class="btn genre" data-genre="kpop">💜 K-pop</button>
+          <button class="btn genre" data-genre="pop2010s">📀 2010s pop</button>
+        </div>
+        <div class="note" id="genreStatus"></div>
+      </div>
+
+      <div class="card">
         <h2>Rules</h2>
         <p class="sub" id="rulesSub"></p>
         <label class="field">Songs to rank</label>
         <div class="row"><input type="number" id="countInput" min="3" max="50" step="1"> <span class="note" style="margin:0" id="countVal"></span></div>
         <label class="field">Listening time per song</label>
         <div class="row"><input type="number" id="clipInput" min="5" max="60" step="1"> <span class="note" style="margin:0">seconds (5–60)</span></div>
+        <label class="field">Think time after each clip</label>
+        <div class="row"><input type="number" id="thinkInput" min="3" max="120" step="1"> <span class="note" style="margin:0">seconds (3–120). Anyone still deciding gets placed automatically.</span></div>
         <label class="field">Where each clip starts</label>
         <select id="startMode">
           <option value="auto">Around the chorus (best guess)</option>
@@ -357,6 +372,9 @@ function enterRoom(sess) {
     const prev = S;
     S = msg;
     if (!prev || prev.idx !== S.idx || prev.phase !== S.phase) localPick = null;
+    if (S.autoPlaced && !(prev?.autoPlaced && prev.idx === S.idx)) {
+      toast(`Time's up! Your song was placed at #${S.players.find(p => p.id === S.you).slots.indexOf(S.idx) + 1}.`);
+    }
     render();
   };
   es.onerror = () => {
@@ -496,6 +514,41 @@ function demoPlaylist() {
   const artists = ['The Static Hearts', 'Moon Arcade', 'Juniper Vale', 'Dusk Motel', 'Kite Theory'];
   return { name: 'Demo playlist (no audio)', tracks: names.map((n, i) => ({
     uri: 'demo:' + i, name: n, artists: artists[i % artists.length], art: '', thumb: '', dur: 150000 + i * 9000 })) };
+}
+
+const GENRES = {
+  rock: { name: 'Rock', q: 'genre:rock' },
+  kpop: { name: 'K-pop', q: 'genre:k-pop' },
+  pop2010s: { name: '2010s pop', q: 'genre:pop year:2010-2019' },
+};
+const genreMixName = key => `${GENRES[key].name} (random mix)`;
+
+// Spotify search has no "random" option, so grab pages from random spots in the top results.
+async function fetchGenre(key) {
+  const g = GENRES[key];
+  const offsets = Array.from({ length: 30 }, (_, i) => i * 10).sort(() => Math.random() - 0.5).slice(0, 8);
+  const pages = await Promise.all(offsets.map(o =>
+    api(`/search?type=track&limit=10&market=from_token&offset=${o}&q=${encodeURIComponent(g.q)}`).catch(error => ({ error }))));
+  const seen = new Set(), tracks = [];
+  for (const page of pages) for (const t of page.tracks?.items || []) {
+    const n = normalizeTrack(t);
+    const key = n && `${n.name.toLowerCase()}|${n.artists.toLowerCase()}`; // skip duplicate versions
+    if (n && !seen.has(n.uri) && !seen.has(key)) { seen.add(n.uri); seen.add(key); tracks.push(n); }
+  }
+  if (tracks.length < 3) throw pages.find(p => p.error)?.error || new Error(`Spotify didn't return enough ${g.name} songs. Try again.`);
+  return { name: genreMixName(key), tracks };
+}
+
+async function loadGenre(key) {
+  const st = $('#genreStatus');
+  st.textContent = `Picking random ${GENRES[key].name} songs…`;
+  try {
+    const pl = DEMO ? { ...demoPlaylist(), name: genreMixName(key) } : await fetchGenre(key);
+    await post('/api/action', { room: session.room, pid: session.pid, type: 'playlist', ...pl });
+    st.textContent = '';
+  } catch (e) {
+    st.innerHTML = `<span class="warn">${esc(e.message)}</span>`;
+  }
 }
 
 async function loadPlaylist() {
@@ -715,9 +768,18 @@ function renderLobby() {
   $('#playlistInput').disabled = DEMO;
   $('#loadBtn').disabled = !DEMO && !profile;
 
+  const canSearch = host && (DEMO || !!profile);
+  $('#genreSub').textContent = !host ? 'The host can pick a genre instead of a playlist.'
+    : canSearch ? 'Plays a random mix of songs from that genre, picked fresh each time.' : 'Log into Spotify (Audio card) to use genres.';
+  document.querySelectorAll('.btn.genre').forEach(b => {
+    b.disabled = !canSearch;
+    b.classList.toggle('active', S.playlist?.name === genreMixName(b.dataset.genre));
+  });
+
   const s = S.settings;
   $('#rulesSub').textContent = host ? 'Everyone sees these live.' : 'The host sets these.';
-  for (const id of ['#countInput', '#clipInput', '#startMode', '#startSec']) $(id).disabled = !host;
+  for (const id of ['#countInput', '#clipInput', '#thinkInput', '#startMode', '#startSec']) $(id).disabled = !host;
+  setIfIdle($('#thinkInput'), 'value', s.think);
   const max = Math.min(50, S.playlist ? S.playlist.count : 50);
   $('#countInput').max = max;
   setIfIdle($('#countInput'), 'value', Math.min(s.count, max));
@@ -785,8 +847,8 @@ function renderGame() {
 
 function waitingText() {
   if (S.advancing) return S.idx + 1 >= S.N ? 'Revealing results…' : 'Next song coming up…';
-  const waiting = S.players.filter(p => !p.placed).map(p => p.id === S.you ? 'you' : p.name);
-  if (waiting.length) return `Waiting on ${waiting.join(', ')}`;
+  const waiting = S.players.filter(p => !p.placed).map(p => p.id === S.you ? 'you' : esc(p.name));
+  if (waiting.length) return `${S.thinkEndsAt ? '<span class="think" id="thinkLeft"></span> ' : ''}Waiting on ${waiting.join(', ')}`;
   return 'Everyone placed it. Listening out the clip…';
 }
 
@@ -823,7 +885,11 @@ function renderResults() {
     const el = serverNow() - S.play.startedAt, total = S.play.clipMs;
     const done = S.clipDone || el >= total;
     $('#bar').style.width = (done ? 100 : Math.min(100, el / total * 100)) + '%';
-    $('#playStatus').textContent = done ? 'Clip over' : `${Math.ceil((total - el) / 1000)}s left · from ${fmt(S.play.startMs)}`;
+    const think = S.thinkEndsAt ? Math.max(0, Math.ceil((S.thinkEndsAt - serverNow()) / 1000)) : null;
+    $('#playStatus').textContent = !done ? `${Math.ceil((total - el) / 1000)}s left · from ${fmt(S.play.startMs)}`
+      : think != null ? `Clip over · ⏱ ${think}s to lock in` : 'Clip over';
+    const tl = $('#thinkLeft');
+    if (tl) tl.textContent = think != null ? `⏱ ${think}s ·` : '';
   }
   requestAnimationFrame(tick);
 })();
@@ -834,6 +900,7 @@ $('#myBoard').addEventListener('click', e => {
   if (!b || b.disabled) return;
   const k = +b.dataset.k;
   localPick = localPick === k ? null : k;
+  action('select', { slot: localPick }); // used if the think timer runs out before you lock in
   render();
 });
 // In-page yes/no dialog. Some embedded browsers silently block window.confirm().
@@ -874,8 +941,10 @@ $('#startBtn').addEventListener('click', async () => {
 $('#leaveBtn').addEventListener('click', async () => { if (await ask('Leave this room?', 'Leave')) { action('leave'); leaveRoom(); } });
 
 const pushSettings = () => action('settings', { settings: {
-  count: +$('#countInput').value, clip: +$('#clipInput').value, startMode: $('#startMode').value, startSec: +$('#startSec').value } });
-for (const id of ['#countInput', '#clipInput', '#startMode', '#startSec']) $(id).addEventListener('change', pushSettings);
+  count: +$('#countInput').value, clip: +$('#clipInput').value, think: +$('#thinkInput').value,
+  startMode: $('#startMode').value, startSec: +$('#startSec').value } });
+for (const id of ['#countInput', '#clipInput', '#thinkInput', '#startMode', '#startSec']) $(id).addEventListener('change', pushSettings);
+document.querySelectorAll('.btn.genre').forEach(b => b.addEventListener('click', () => loadGenre(b.dataset.genre)));
 
 $('#loadBtn').addEventListener('click', loadPlaylist);
 $('#playlistInput').addEventListener('keydown', e => { if (e.key === 'Enter') loadPlaylist(); });
