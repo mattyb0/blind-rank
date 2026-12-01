@@ -8,7 +8,9 @@
    ▼
  Desktop app (src-tauri/)
    ├─ spotify.rs  login, playlists, Spotify Connect playback (this device only)
-   └─ game.rs     hosts a Room, ticks its deadlines, sends views
+   ├─ game.rs     Tauri commands + events for rooms
+   ├─ session.rs  host (runs a Room, ticks it) or guest (relays to a host)
+   └─ net.rs      iroh wire protocol  ◀──── QUIC ────▶  other players' apps
          │
          ▼
  Engine (crates/engine/)  pure rules: Room, Action, View
