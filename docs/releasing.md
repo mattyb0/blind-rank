@@ -17,7 +17,7 @@ The run tests the workspace on Linux, then runs `cargo build-app` on each OS, th
 
 ## Spotify Client ID
 
-The builds bake in the `SPOTIFY_CLIENT_ID` repo secret. A repo admin adds it under **Settings > Secrets and variables > Actions > New repository secret**. Without it the builds still succeed, but they can't log in to Spotify, and the run summary says so.
+The builds bake in the Client ID set as `SPOTIFY_CLIENT_ID` at the top of `.github/workflows/release.yml` (the repo owner's Spotify app). To use a different Spotify app, change it there in a normal commit. It isn't a secret: login uses PKCE with no client secret, and every build contains the ID anyway. Anyone who logs in with a release build must be on that app's User Management list in the Spotify dashboard (5 people in development mode).
 
 ## What friends see
 

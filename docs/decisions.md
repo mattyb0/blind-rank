@@ -2,6 +2,10 @@
 
 Newest first. Each entry: the decision, why, and what was rejected.
 
+## 2026-12-01: The Spotify Client ID lives in the release workflow, not a secret
+
+The owner's Client ID is set as `SPOTIFY_CLIENT_ID` at the top of `.github/workflows/release.yml`. A Client ID isn't a secret: login uses PKCE with no client secret, and every build contains the ID anyway. In the file it's visible to collaborators and changes with a normal commit; the repo is private, so it isn't public. Rejected: a repo secret (only changeable through settings, and invisible to collaborators checking which Spotify app a build uses). Local builds still take the ID from `.env`.
+
 ## 2026-11-30: Release builds: a manual workflow that runs `cargo build-app`
 
 `.github/workflows/release.yml` runs only from `workflow_dispatch`, because the repo is private and macOS minutes cost ten times Linux ones. It tests once on Linux, then runs `cargo build-app` on one runner per OS, so CI and local builds can't drift, and publishes with `gh release`. macOS is Apple Silicon only: a universal build compiles everything twice, roughly doubling the macOS minutes, for Intel Macs that are almost gone. The app is ad-hoc signed (`signingIdentity: "-"`), because a completely unsigned app is reported as "damaged" on Apple Silicon. Notarizing needs a paid Apple account, so it's left for later. The AppImage is built on Ubuntu 22.04 for older glibc, and every file goes through `.github/scripts/check-release.sh` after a broken AppRun download once ended up inside an AppImage. Rejected: `tauri-apps/tauri-action` (a second build recipe beside the xtask, with its own file names and bundles), building the frontend once and sharing it (Vite takes seconds, less than an extra job), and running on push (pays for every commit).

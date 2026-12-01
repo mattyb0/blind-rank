@@ -33,6 +33,11 @@ env:
     libxdo-dev libssl-dev build-essential file patchelf
   # Files on the run page are a stopgap. A GitHub Release keeps them for good.
   ARTIFACT_DAYS: 14
+  # The owner's Spotify app, baked into every build so the app can log in. A Client ID
+  # isn't a secret (login uses PKCE, with no client secret, and every build contains it),
+  # so it lives here rather than in a repo secret. Friends who log in must be on this app's
+  # User Management list. See docs/spotify.md.
+  SPOTIFY_CLIENT_ID: ec03472bda0149ffb502fe08bfc3b4b0
 
 jobs:
   test:
@@ -47,17 +52,16 @@ jobs:
         env:
           RELEASE: ${{ inputs.release }}
           TAG: ${{ inputs.tag }}
-          HAS_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID != '' }}
         run: |
           if [ "$RELEASE" != none ]; then
             [ -n "$TAG" ] || { echo "::error::Set a tag (e.g. v0.1.0) to make a release."; exit 1; }
             git check-ref-format "refs/tags/$TAG" || { echo "::error::'$TAG' isn't a valid tag name."; exit 1; }
           fi
-          if [ "$HAS_CLIENT_ID" = true ]; then
-            echo "Spotify Client ID: **baked in** from the \`SPOTIFY_CLIENT_ID\` secret." >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$SPOTIFY_CLIENT_ID" ]; then
+            echo "Spotify Client ID: **baked in** (\`SPOTIFY_CLIENT_ID\` in this workflow)." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::warning::No SPOTIFY_CLIENT_ID secret, so these builds have no Spotify login. A repo admin adds it under Settings > Secrets and variables > Actions."
-            echo "Spotify Client ID: **missing**. These builds can't log in to Spotify. A repo admin must add the \`SPOTIFY_CLIENT_ID\` secret (Settings > Secrets and variables > Actions)." >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::SPOTIFY_CLIENT_ID is empty in the workflow, so these builds have no Spotify login."
+            echo "Spotify Client ID: **missing**. Set \`SPOTIFY_CLIENT_ID\` at the top of the workflow." >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/checkout@v7
       - name: Compare the tag with the app version
@@ -113,7 +117,6 @@ jobs:
       # The same command as a local build. `tauri build` builds the frontend once, itself.
       - name: cargo build-app
         env:
-          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
           # linuxdeploy is itself an AppImage. Don't depend on FUSE to run it.
           APPIMAGE_EXTRACT_AND_RUN: 1
         run: cargo build-app

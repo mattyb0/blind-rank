@@ -23,7 +23,7 @@ Status as of the rewrite branch. Update this when you finish or start something 
 2. **Clock sync.** Guests estimate the host clock offset (ping/pong) so clips line up. Today a guest assumes zero latency.
 3. **Self-hosted iroh relay** on the VPS, so we don't depend on n0's public relays.
 4. **Server rooms in the UI.** A way to pick "on the server" when creating or joining, plus deploying `crates/server` to the VPS (Docker, behind Traefik on wss).
-5. **First release run.** A repo admin adds the `SPOTIFY_CLIENT_ID` secret, then someone runs the Release workflow and tries each file on its OS. The workflow hasn't run on GitHub yet.
+5. **First release run.** Someone runs the Release workflow and tries each file on its OS. The workflow hasn't run on GitHub yet.
 6. **PR checks.** A cheap workflow on pull requests: `cargo test --workspace` and `npm run build` on Linux.
 
 ## Later
