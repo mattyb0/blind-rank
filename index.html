@@ -223,6 +223,7 @@
           <div class="controls">
             <span class="status" id="playStatus"></span>
             <span style="flex:1"></span>
+            <button class="btn sm primary hidden" id="tapPlay">▶ Tap to play</button>
             <button class="btn sm" id="audioBtn"></button>
             <button class="btn sm hostonly" id="skipBtn" title="Jump 15 seconds further into the song, for everyone">⏩ Skip ahead 15s</button>
             <button class="btn sm hostonly" id="endBtn" title="End this clip early, for everyone">⏭ End clip</button>
@@ -536,7 +537,9 @@ const Player = {
       catch (e) {
         console.warn('Web Playback SDK unavailable:', e);
         this.mode = 'embed';
-        toast("Couldn't start the full Spotify player (it needs Premium), so using Spotify's embed player. If you're not logged into spotify.com in this browser you'll only hear 30-second previews.", 9000);
+        const why = profile && profile.premium === false ? 'it needs Spotify Premium'
+          : `Spotify said: "${e.message}". This usually means the browser can't play protected audio, so try Chrome, Edge or Firefox`;
+        toast(`Couldn't start the full Spotify player (${why}). Using Spotify's basic player instead, which may only play 30-second previews.`, 12000);
       }
     })();
     await this.initing;
@@ -568,6 +571,7 @@ const Player = {
       return;
     }
     $('#embedBox').classList.remove('hidden');
+    const loaded = () => new Promise(r => { this.embedReady = r; setTimeout(r, 4000); });
     if (!this.ctrl) {
       const apiReady = new Promise(r => { window.onSpotifyIframeApiReady = r; });
       await loadScript('https://open.spotify.com/embed/iframe-api/v1');
@@ -575,20 +579,51 @@ const Player = {
       await new Promise(res => IFrameAPI.createController($('#embedTarget'), { uri, width: '100%', height: 80 }, c => {
         this.ctrl = c;
         c.addListener('ready', () => { this.embedReady?.(); this.embedReady = null; });
+        c.addListener('playback_update', e => { this.embedState = e.data; });
         res();
       }));
-      await sleep(800);
+      // The embed can only start itself (after the user's first click on this page) if its
+      // iframe is allowed to autoplay, and that has to be set before the iframe loads.
+      const frame = $('#embedBox iframe');
+      if (frame && !/autoplay/.test(frame.allow)) {
+        const reloaded = loaded();
+        frame.allow = (frame.allow ? frame.allow + '; ' : '') + 'autoplay';
+        frame.src = frame.src;
+        await reloaded;
+      } else await sleep(800);
     } else {
-      const loaded = new Promise(r => { this.embedReady = r; setTimeout(r, 4000); });
+      const ready = loaded();
       this.ctrl.loadUri(uri);
-      await loaded;
+      await ready;
     }
+    this.embedState = null;
+    this.pending = { startMs };
     this.ctrl.play();
-    await sleep(700);
-    this.ctrl.seek(startMs / 1000);
+    await this.embedSeek();
+    await sleep(1500);
+    // Still paused means the browser blocked it from starting on its own.
+    if (this.pending && this.embedState?.isPaused !== false) $('#tapPlay').classList.remove('hidden');
+  },
+
+  // Jump to the clip start, but only if that spot exists: logged-out embeds only play a 30-second
+  // preview, and seeking past its end stops playback right away.
+  async embedSeek() {
+    const startMs = this.pending?.startMs;
+    for (let i = 0; i < 30 && !(this.embedState?.duration > 0); i++) await sleep(100);
+    const dur = this.embedState?.duration || 0;
+    if (startMs != null && dur > startMs + 5000) this.ctrl.seek(startMs / 1000);
+  },
+
+  async tapPlay() {
+    $('#tapPlay').classList.add('hidden');
+    if (!this.ctrl || !this.pending) return;
+    this.ctrl.play();
+    await this.embedSeek();
   },
 
   stop() {
+    this.pending = null;
+    $('#tapPlay').classList.add('hidden');
     if (this.mode === 'sdk') this.sdk?.pause().catch(() => {});
     if (this.mode === 'embed') this.ctrl?.pause();
   },
@@ -823,6 +858,7 @@ $('#audioBtn').addEventListener('click', async () => {
   else await Player.enable();
   render();
 });
+$('#tapPlay').addEventListener('click', () => Player.tapPlay());
 $('#skipBtn').addEventListener('click', () => action('skip'));
 $('#endBtn').addEventListener('click', () => action('endclip'));
 $('#quitBtn').addEventListener('click', async () => {
