@@ -14,7 +14,16 @@
  Engine (crates/engine/)  pure rules: Room, Action, View
 ```
 
-Planned: a **transport** layer between `game.rs` and remote players (iroh P2P for desktop, websockets for the hosted version). It carries `Action`s in and `View`s out. The engine doesn't change.
+`session.rs` holds this device's place in a room: **host** (runs the `Room`) or **guest** (relays to a remote host). `net.rs` is the wire protocol. `game.rs` turns both into Tauri commands and events.
+
+## Online play (iroh)
+
+- Every install has an iroh keypair (`iroh_secret.key` in the app data folder). Its public key, the **EndpointId**, is the device's address *and* its player id. QUIC authenticates it, so nobody can act as another player, and reconnecting keeps your board.
+- The **ticket** a host shares is just their EndpointId. iroh's default setup (n0 DNS/pkarr lookup) finds the host's relay and addresses from it.
+- A connection starts through a **relay** (encrypted end to end; the relay can't read it) and upgrades to a direct UDP path by hole punching when the network allows. No port forwarding.
+- Protocol: ALPN `blind-rank/1`, one bidirectional stream per guest, frames of `u32` big-endian length + JSON. Guest → host: `hello`, `act`. Host → guest: `view`, `error`, `kicked`, `closed`.
+- The host's machine *is* the game. If the host leaves, the room closes for everyone (the engine's host handover only applies to a future server-hosted mode).
+- Testing two players on one machine: run a second copy with `BLIND_RANK_INSTANCE=2` so it gets its own key.
 
 ## Engine contract
 

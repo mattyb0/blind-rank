@@ -4,14 +4,15 @@ Instructions for anyone working in this repo, human or AI agent, whatever the to
 
 ## What this is
 
-Blind Rank: friends rank songs from a Spotify playlist "blind". Each song plays a clip, and everyone locks it into a spot on their board before the next one, with no moving it later. It's a desktop app (Tauri 2) with a Rust game engine and a Vue + Nuxt UI frontend. Online play (P2P) and a hosted server version come later.
+Blind Rank: friends rank songs from a Spotify playlist "blind". Each song plays a clip, and everyone locks it into a spot on their board before the next one, with no moving it later. It's a desktop app (Tauri 2) with a Rust game engine and a Vue + Nuxt UI frontend. Players connect peer to peer over iroh. A hosted server version comes later.
 
 ## Map
 
 | Path | What |
 |---|---|
 | `crates/engine/` | Pure game rules: state, actions, per-player views, results. No I/O, no timers, no networking. |
-| `src-tauri/` | Desktop app: Spotify login and playback, and hosting a room. |
+| `src-tauri/` | Desktop app: Spotify (`spotify.rs`), rooms as host or guest (`session.rs`), wire protocol (`net.rs`). |
+| `xtask/` | Project commands behind cargo aliases (`cargo build-app`). |
 | `ui/` | Frontend (Vite + Vue 3 + Nuxt UI). Built to `dist/`. |
 | `docs/` | Architecture, roadmap, decisions, Spotify notes. Planning lives here. |
 
@@ -22,8 +23,10 @@ npm install                 # once
 npm run app                 # run the desktop app in dev mode (Vite + Tauri)
 cargo test --workspace      # all Rust tests
 npm run build               # frontend only
-npm run tauri build         # release bundle
+cargo build-app             # one shareable file for this OS, in release/
 ```
+
+To test online play on one machine, start the app normally, then run a second copy with its own identity: `BLIND_RANK_INSTANCE=2 ./target/debug/blind-rank` (it uses the first copy's dev server).
 
 Linux needs the Tauri system packages (webkit2gtk-4.1, libsoup3). See https://v2.tauri.app/start/prerequisites/.
 

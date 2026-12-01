@@ -2,7 +2,7 @@
 
 Blind-rank songs from a Spotify playlist with friends. Every song plays a clip, and everyone locks it into a spot on their board before the next one, with no moving it later. At the end comes the big reveal: everyone's lists, a group ranking, and which songs were unanimous or most divisive.
 
-This is a desktop app (Tauri 2 + Rust + Vue/Nuxt UI), currently being rewritten. Today a room runs on one computer; online play is next. See [docs/roadmap.md](docs/roadmap.md).
+This is a desktop app (Tauri 2 + Rust + Vue/Nuxt UI). One player hosts a room and shares a ticket, and friends join over the internet. No server and no port forwarding needed. See [docs/roadmap.md](docs/roadmap.md).
 
 ## Run it
 
@@ -14,6 +14,14 @@ npm run app
 You need Rust, Node 18+ and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS.
 
 To try it without Spotify, create a room and choose **Use demo songs**.
+
+## Build a copy to share
+
+```bash
+cargo build-app
+```
+
+This builds for the OS you run it on and puts one file in `release/`: a `.exe` on Windows, an `.AppImage` on Linux, a `.dmg` on macOS. Send that file to friends on the same OS. To bake in your Spotify Client ID, set `SPOTIFY_CLIENT_ID` first.
 
 ## Spotify
 

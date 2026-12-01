@@ -2,6 +2,18 @@
 
 Newest first. Each entry: the decision, why, and what was rejected.
 
+## 2026-11-30: `cargo build-app` through an xtask
+
+A collaborator on any OS should build a shareable copy with one cargo command. An `xtask` crate behind a cargo alias runs `tauri build` with the right bundle for the host OS and copies one file to `release/`. On Windows that's the plain `.exe` (WebView2 ships with Windows 10 and 11). Cross-compiling was rejected: Tauri bundles need the target OS's toolchain.
+
+## 2026-11-30: Turn off WebKit's DMA-BUF renderer on Linux
+
+WebKitGTK crashes with "Error 71 (Protocol error) dispatching to Wayland display" on NVIDIA + Wayland. `main.rs` sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` unless the user already set it.
+
+## 2026-11-30: The ticket is the host's EndpointId, not a room code
+
+There's no server to map short codes to hosts yet, and an EndpointId is all iroh needs to connect. Short codes can come later through a lookup service.
+
 ## 2026-11-30: Spotify Connect for playback, not librespot or the Web Playback SDK
 
 The Web Playback SDK needs Widevine. Tauri's webviews only have it on Windows (WebView2); macOS WKWebView and Linux WebKitGTK don't. librespot works everywhere, but its own README says it's probably against Spotify's terms, and a ban would take out the shared Client ID. Spotify Connect through the official Web API works on every platform. The costs: Premium is needed, and a Spotify client has to be open somewhere.

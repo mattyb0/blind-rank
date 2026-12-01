@@ -1,5 +1,16 @@
 <template>
   <div class="grid gap-4 md:grid-cols-2">
+    <UCard v-if="isHost" class="md:col-span-2">
+      <template #header>
+        <h2 class="font-bold">Invite friends</h2>
+        <p class="text-sm text-muted">Send them this ticket. They paste it under "Join a friend". Works across the internet.</p>
+      </template>
+      <div class="flex gap-2">
+        <UInput :model-value="ticket" readonly class="flex-1 font-mono" placeholder="Starting up…" />
+        <UButton :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'" :label="copied ? 'Copied' : 'Copy'" :disabled="!ticket" @click="copyTicket" />
+      </div>
+    </UCard>
+
     <UCard>
       <template #header>
         <h2 class="font-bold">Players</h2>
@@ -7,7 +18,8 @@
       <ul class="space-y-2">
         <li v-for="p in v.players" :key="p.id" class="flex items-center gap-2">
           <UAvatar :alt="p.name" size="sm" />
-          <span class="flex-1">{{ p.name }}</span>
+          <span class="flex-1" :class="p.online ? '' : 'text-dimmed'">{{ p.name }}</span>
+          <UBadge v-if="!p.online" color="neutral" variant="outline" label="Offline" />
           <UBadge v-if="p.id === v.hostId" variant="subtle" label="Host" />
           <UButton
             v-else-if="isHost"
@@ -76,12 +88,16 @@ import { api } from '../api.js'
 import { store, act, savePrefs, showError, demoPlaylist } from '../store.js'
 import * as rules from '../rules.js'
 
+const COPIED_MS = 2000
+
 export default {
   data() {
     return {
       link: store.prefs.playlist,
       loading: false,
       rules,
+      ticket: '',
+      copied: false,
       startModes: [
         { label: 'Around the chorus', value: 'auto' },
         { label: 'Same point in every song', value: 'fixed' },
@@ -93,8 +109,22 @@ export default {
     v() { return store.view },
     isHost() { return store.view.you === store.view.hostId }
   },
+  async mounted() {
+    if (this.isHost) {
+      try { this.ticket = await api.ticket() } catch (e) { showError(e) }
+    }
+  },
   methods: {
     act,
+    async copyTicket() {
+      try {
+        await navigator.clipboard.writeText(this.ticket)
+        this.copied = true
+        setTimeout(() => { this.copied = false }, COPIED_MS)
+      } catch {
+        showError('Couldn\'t copy. Select the ticket and copy it by hand.')
+      }
+    },
     set(key, value) {
       if (value == null) return
       act({ type: 'settings', settings: { [key]: value } })

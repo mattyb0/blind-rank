@@ -68,6 +68,16 @@
           <li v-for="p in others" :key="p.id">
             <div class="flex items-center gap-2">
               <span class="flex-1 truncate">{{ p.name }}</span>
+              <UBadge v-if="!p.online" color="neutral" variant="outline" label="Offline" />
+              <UButton
+                v-if="isHost && !p.online"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                icon="i-lucide-x"
+                :aria-label="`Remove ${p.name}`"
+                @click="act({ type: 'kick', target: p.id })"
+              />
               <UBadge v-if="p.placed" color="success" variant="subtle" label="Locked" />
               <UBadge v-else color="neutral" variant="subtle" label="Thinking" />
             </div>

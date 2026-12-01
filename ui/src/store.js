@@ -94,6 +94,7 @@ async function syncPlayback() {
 
 export async function start() {
   api.onRoom(setView)
+  api.onError(showError)
   setView(await api.view())
   refreshSpotify()
 }

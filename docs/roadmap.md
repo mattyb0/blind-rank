@@ -8,15 +8,17 @@ Status as of the rewrite branch. Update this when you finish or start something 
 - [x] Tauri 2 shell, Spotify PKCE login through a loopback redirect, token cache
 - [x] Playlist loading (handles Spotify's 2026 `/items` rename)
 - [x] Spotify Connect playback (device picker, play from position, pause at clip end)
-- [x] Nuxt UI screens: home, lobby, game, results (single device)
+- [x] Nuxt UI screens: home, lobby, game, results
+- [x] Online rooms over iroh: the host shares a ticket, guests join by pasting it, with reconnects and kicks (loopback-tested)
+- [x] `cargo build-app`: one shareable file per OS (Windows .exe, Linux AppImage, macOS .dmg)
 
 ## Next
 
-1. **Verify the spike on real hardware.** Login, device list and clip playback on Linux, Windows and macOS.
-2. **P2P transport with iroh.** The host shares a ticket or room code; guests connect, send actions and receive their views. Handle reconnects (`set_online`) and kicks (`Effect::Kicked`). The relay falls back to n0's public relays; self-host one later.
-3. **Join flow in the UI.** Enter a code or ticket, and show connection state.
-4. **Clock sync.** Guests estimate the host clock offset (ping/pong) so clips line up.
-5. **Packaging.** CI builds for Linux (AppImage/deb), Windows (msi) and macOS (dmg), with the Client ID baked in at build time.
+1. **Verify on real hardware.** Login, devices and clip playback on Linux, Windows and macOS, plus an online game between two networks.
+2. **Clock sync.** Guests estimate the host clock offset (ping/pong) so clips line up. Today a guest assumes zero latency.
+3. **Short room codes.** A ticket is a 64-character key. A small lookup service on the VPS could map 4-letter codes to tickets.
+4. **Self-hosted iroh relay** on the VPS, so we don't depend on n0's public relays.
+5. **CI release builds** running `cargo build-app` on Windows, macOS and Linux runners, with the Client ID as a secret.
 
 ## Later
 

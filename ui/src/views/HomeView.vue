@@ -7,18 +7,30 @@
       </p>
     </template>
 
-    <form class="space-y-4" @submit.prevent="create">
+    <div class="space-y-5">
       <UFormField label="Your name">
         <UInput v-model="name" class="w-full" maxlength="24" placeholder="e.g. Sam" autofocus />
       </UFormField>
-      <UButton type="submit" block size="lg" label="Create a room" :loading="busy" />
-    </form>
 
-    <template #footer>
-      <p class="text-sm text-muted">
-        Joining friends' rooms over the internet is coming next. For now, rooms run on this computer.
-      </p>
-    </template>
+      <UButton block size="lg" icon="i-lucide-plus" label="Create a room" :loading="busy === 'create'" :disabled="!!busy" @click="create" />
+
+      <USeparator label="or join a friend" />
+
+      <form class="space-y-2" @submit.prevent="join">
+        <UInput v-model="ticket" class="w-full" placeholder="Paste the room ticket" />
+        <UButton
+          type="submit"
+          block
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-log-in"
+          label="Join"
+          :loading="busy === 'join'"
+          :disabled="!!busy || !ticket.trim()"
+        />
+        <p v-if="busy === 'join'" class="text-sm text-muted">Connecting… this can take a few seconds the first time.</p>
+      </form>
+    </div>
   </UCard>
 </template>
 
@@ -28,19 +40,25 @@ import { store, savePrefs, setView, showError } from '../store.js'
 
 export default {
   data() {
-    return { name: store.prefs.name, busy: false }
+    return { name: store.prefs.name, ticket: '', busy: '' }
   },
   methods: {
-    async create() {
-      this.busy = true
+    async run(kind, fn) {
+      this.busy = kind
       savePrefs({ name: this.name.trim() })
       try {
-        setView(await api.createRoom(this.name.trim()))
+        setView(await fn())
       } catch (e) {
         showError(e)
       } finally {
-        this.busy = false
+        this.busy = ''
       }
+    },
+    create() {
+      return this.run('create', () => api.createRoom(this.name.trim()))
+    },
+    join() {
+      return this.run('join', () => api.joinRoom(this.ticket.trim(), this.name.trim()))
     }
   }
 }
