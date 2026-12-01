@@ -266,6 +266,16 @@
   </section>
 </div>
 
+<div class="modal hidden" id="askModal">
+  <div class="card" style="max-width:420px">
+    <h2 id="askText"></h2>
+    <div class="startbar">
+      <button class="btn ghost" id="askNo">Cancel</button>
+      <button class="btn primary" id="askYes"></button>
+    </div>
+  </div>
+</div>
+
 <div class="modal hidden" id="settingsModal">
   <div class="card">
     <h2>Spotify app settings</h2>
@@ -791,9 +801,21 @@ $('#myBoard').addEventListener('click', e => {
   localPick = localPick === k ? null : k;
   render();
 });
-document.addEventListener('click', e => {
+// In-page yes/no dialog. Some embedded browsers silently block window.confirm().
+function ask(message, yesLabel) {
+  $('#askText').textContent = message;
+  $('#askYes').textContent = yesLabel;
+  $('#askModal').classList.remove('hidden');
+  return new Promise(resolve => {
+    const done = v => { $('#askModal').classList.add('hidden'); $('#askYes').onclick = $('#askNo').onclick = null; resolve(v); };
+    $('#askYes').onclick = () => done(true);
+    $('#askNo').onclick = () => done(false);
+  });
+}
+
+document.addEventListener('click', async e => {
   const k = e.target.closest('[data-kick]');
-  if (k && confirm('Remove this player?')) action('kick', { target: k.dataset.kick });
+  if (k && await ask('Remove this player from the room?', 'Remove')) action('kick', { target: k.dataset.kick });
 });
 
 $('#audioBtn').addEventListener('click', async () => {
@@ -803,9 +825,9 @@ $('#audioBtn').addEventListener('click', async () => {
 });
 $('#skipBtn').addEventListener('click', () => action('skip'));
 $('#endBtn').addEventListener('click', () => action('endclip'));
-$('#quitBtn').addEventListener('click', () => {
-  if (isHost()) { if (confirm('End this game for everyone and go back to the lobby?')) action('endgame'); }
-  else if (confirm('Leave this game?')) { action('leave'); leaveRoom(); }
+$('#quitBtn').addEventListener('click', async () => {
+  if (isHost()) { if (await ask('End this game for everyone and go back to the lobby?', 'End game')) action('endgame'); }
+  else if (await ask('Leave this game?', 'Leave')) { action('leave'); leaveRoom(); }
 });
 $('#againBtn').addEventListener('click', () => action('start'));
 $('#setupBtn').addEventListener('click', () => action('lobby'));
@@ -813,7 +835,7 @@ $('#startBtn').addEventListener('click', async () => {
   if (!DEMO && profile && !Player.on) await Player.enable(); // host usually wants sound
   action('start');
 });
-$('#leaveBtn').addEventListener('click', () => { if (confirm('Leave this room?')) { action('leave'); leaveRoom(); } });
+$('#leaveBtn').addEventListener('click', async () => { if (await ask('Leave this room?', 'Leave')) { action('leave'); leaveRoom(); } });
 
 const pushSettings = () => action('settings', { settings: {
   count: +$('#countInput').value, clip: +$('#clipInput').value, startMode: $('#startMode').value, startSec: +$('#startSec').value } });
