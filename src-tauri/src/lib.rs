@@ -12,7 +12,6 @@ pub fn run() {
         .setup(|app| game::setup(app.handle()))
         .invoke_handler(tauri::generate_handler![
             spotify::spotify_status,
-            spotify::spotify_set_client_id,
             spotify::spotify_login,
             spotify::spotify_logout,
             spotify::spotify_devices,

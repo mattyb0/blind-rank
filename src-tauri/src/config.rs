@@ -26,11 +26,9 @@ pub const SCOPES: &[&str] = &[
     "playlist-read-collaborative",
 ];
 
-/// Baked in at build time with `SPOTIFY_CLIENT_ID=... npm run tauri build`; can be
-/// overridden in the app's settings.
+/// Baked in at build time from `.env` or the environment (see build.rs). The only
+/// source: players never type a Client ID.
 pub const BUILTIN_CLIENT_ID: Option<&str> = option_env!("SPOTIFY_CLIENT_ID");
-
-pub const SETTINGS_FILE: &str = "settings.json";
 pub const TOKEN_CACHE_FILE: &str = "spotify_token.json";
 
 /// How often the host checks game deadlines (clip end, next song).

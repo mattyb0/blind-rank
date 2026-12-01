@@ -1,7 +1,17 @@
 <template>
   <div class="space-y-4">
+    <!-- Built without a Client ID -->
+    <UAlert
+      v-if="status && !status.configured"
+      color="error"
+      variant="subtle"
+      icon="i-lucide-circle-alert"
+      title="Spotify isn't set up in this build"
+      description="Whoever built this app: copy .env.example to .env, set SPOTIFY_CLIENT_ID, and rebuild. See docs/spotify.md. You can still play along without Spotify."
+    />
+
     <!-- Logged in -->
-    <template v-if="user">
+    <template v-else-if="user">
       <div class="flex items-center gap-2">
         <UIcon name="i-lucide-circle-check" class="size-5 text-success" />
         <span class="flex-1">Logged in as <b>{{ user.name }}</b></span>
@@ -22,7 +32,7 @@
     </template>
 
     <!-- Ready to log in -->
-    <template v-else-if="status?.clientId && !editing">
+    <template v-else-if="status">
       <UButton
         block
         size="lg"
@@ -34,54 +44,20 @@
       <p v-if="busy === 'login'" class="text-center text-sm text-muted">
         Your browser opened Spotify's login page. Log in there, then come back here.
       </p>
-      <p class="text-center text-xs text-dimmed">
-        Spotify app <code>{{ status.clientId.slice(0, 6) }}…</code>
-        <UButton color="neutral" variant="link" size="xs" label="change" @click="editing = true" />
+      <p v-else class="text-center text-xs text-muted">
+        No Spotify? Skip this. You can still join, rank, and hear the host's speaker.
       </p>
-    </template>
-
-    <!-- One-time setup -->
-    <template v-else>
-      <p class="text-sm">
-        One-time setup for whoever shares the app: create a free Spotify developer app.
-        Builds made with <code>SPOTIFY_CLIENT_ID</code> set skip this, and friends just log in.
-      </p>
-      <p class="text-xs text-muted">
-        No Spotify? Skip this. You can still join and rank, and hear the host's speaker.
-      </p>
-      <ol class="list-decimal space-y-1.5 pl-5 text-sm text-muted">
-        <li>
-          Open the
-          <UButton variant="link" size="xs" class="p-0" label="Spotify developer dashboard" @click="openDashboard" />
-          and create an app (or open the one you already have).
-        </li>
-        <li>
-          Add this Redirect URI exactly:
-          <code class="rounded bg-elevated px-1 text-default">{{ status?.redirectUri }}</code>
-        </li>
-        <li>Tick <b>Web API</b> and save.</li>
-        <li>Under <b>User Management</b>, add the Spotify email of everyone who'll log in (up to 5).</li>
-        <li>Copy the <b>Client ID</b> and paste it here.</li>
-      </ol>
-      <form class="flex gap-2" @submit.prevent="saveClientId">
-        <UInput v-model="clientId" class="flex-1 font-mono" placeholder="32-character Client ID" />
-        <UButton type="submit" label="Save" :loading="busy === 'save'" :disabled="!clientId.trim()" />
-      </form>
-      <UButton v-if="editing" color="neutral" variant="link" size="xs" label="Cancel" @click="editing = false" />
     </template>
   </div>
 </template>
 
 <script>
-import { openUrl } from '@tauri-apps/plugin-opener'
 import { api } from '../api.js'
 import { store, savePrefs, showError, refreshSpotify, refreshDevices } from '../store.js'
 
-const DASHBOARD_URL = 'https://developer.spotify.com/dashboard'
-
 export default {
   data() {
-    return { clientId: store.spotify?.clientId || '', busy: '', editing: false }
+    return { busy: '' }
   },
   computed: {
     s() { return store },
@@ -99,23 +75,10 @@ export default {
     pickDevice(id) {
       savePrefs({ deviceId: id })
     },
-    openDashboard() {
-      openUrl(DASHBOARD_URL).catch(showError)
-    },
     async run(name, fn) {
       this.busy = name
-      try {
-        await fn()
-        this.editing = false
-      } catch (e) {
-        showError(e)
-      } finally {
-        this.busy = ''
-      }
+      try { await fn() } catch (e) { showError(e) } finally { this.busy = '' }
       await refreshSpotify()
-    },
-    saveClientId() {
-      return this.run('save', () => api.setClientId(this.clientId))
     },
     login() {
       return this.run('login', () => api.login())

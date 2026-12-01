@@ -2,6 +2,10 @@
 
 Newest first. Each entry: the decision, why, and what was rejected.
 
+## 2026-11-30: The Spotify Client ID only comes from the build
+
+`build.rs` bakes in `SPOTIFY_CLIENT_ID` from the environment or `.env`. Players never see or type a Client ID. A build without one shows a single error pointing to the setup. Rejected: an in-app Client ID field (confusing for friends). Only the Client ID is baked in, because PKCE needs no secret, and a secret in a shipped binary would be extractable.
+
 ## 2026-11-30: `cargo build-app` through an xtask
 
 A collaborator on any OS should build a shareable copy with one cargo command. An `xtask` crate behind a cargo alias runs `tauri build` with the right bundle for the host OS and copies one file to `release/`. On Windows that's the plain `.exe` (WebView2 ships with Windows 10 and 11). Cross-compiling was rejected: Tauri bundles need the target OS's toolchain.

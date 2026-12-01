@@ -2,12 +2,11 @@
 //! Tokens stay on this device, in the app data folder.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
 
 use rspotify::model::{Market, PlayableId, PlayableItem, PlaylistId, TrackId};
 use rspotify::prelude::*;
 use rspotify::{AuthCodePkceSpotify, Config, Credentials, OAuth};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_oauth::OauthConfig;
 use tauri_plugin_opener::OpenerExt;
@@ -22,18 +21,11 @@ pub struct SpotifyState {
     oauth_port: std::sync::Mutex<Option<u16>>,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct AppSettings {
-    client_id: Option<String>,
-}
-
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
-    /// The Client ID in use, if any.
-    pub client_id: Option<String>,
-    pub redirect_uri: String,
+    /// False when the app was built without a Spotify Client ID (see `.env.example`).
+    pub configured: bool,
     pub user: Option<Profile>,
 }
 
@@ -77,24 +69,13 @@ fn err(e: impl std::fmt::Display) -> String {
 
 /* ---------- settings + client ---------- */
 
-fn settings_path(app: &AppHandle) -> CmdResult<PathBuf> {
-    Ok(app.path().app_config_dir().map_err(err)?.join(SETTINGS_FILE))
+/// Baked in at build time from `.env` or the environment (see build.rs).
+fn client_id() -> Option<&'static str> {
+    BUILTIN_CLIENT_ID.filter(|s| !s.is_empty())
 }
 
-fn read_settings(app: &AppHandle) -> AppSettings {
-    settings_path(app)
-        .ok()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
-}
-
-fn client_id(app: &AppHandle) -> Option<String> {
-    read_settings(app)
-        .client_id
-        .filter(|s| !s.is_empty())
-        .or_else(|| BUILTIN_CLIENT_ID.map(str::to_string))
-}
+const NOT_CONFIGURED: &str = "This copy of Blind Rank was built without a Spotify Client ID. \
+Whoever built it: copy .env.example to .env, set SPOTIFY_CLIENT_ID, and rebuild.";
 
 fn new_client(app: &AppHandle, client_id: &str) -> CmdResult<AuthCodePkceSpotify> {
     let data_dir = app.path().app_data_dir().map_err(err)?;
@@ -120,9 +101,9 @@ async fn client<'a>(
 ) -> CmdResult<tokio::sync::MutexGuard<'a, Option<AuthCodePkceSpotify>>> {
     let mut guard = state.client.lock().await;
     if guard.is_none()
-        && let Some(id) = client_id(app)
+        && let Some(id) = client_id()
     {
-        let c = new_client(app, &id)?;
+        let c = new_client(app, id)?;
         if let Ok(Some(token)) = c.read_token_cache(true).await {
             *c.get_token().lock().await.map_err(|_| "token lock poisoned")? = Some(token);
             *guard = Some(c);
@@ -145,27 +126,13 @@ pub async fn spotify_status(app: AppHandle, state: State<'_, SpotifyState>) -> C
         Some(c) => profile(c).await.ok(),
         None => None,
     };
-    Ok(Status { client_id: client_id(&app), redirect_uri: redirect_uri(), user })
-}
-
-#[tauri::command]
-pub async fn spotify_set_client_id(app: AppHandle, state: State<'_, SpotifyState>, client_id: String) -> CmdResult<()> {
-    let id = client_id.trim();
-    if !id.is_empty() && (id.len() != 32 || !id.chars().all(|c| c.is_ascii_hexdigit())) {
-        return Err("A Spotify Client ID is 32 letters and numbers.".into());
-    }
-    let path = settings_path(&app)?;
-    std::fs::create_dir_all(path.parent().expect("config file has a parent")).map_err(err)?;
-    let settings = AppSettings { client_id: Some(id.to_string()).filter(|s| !s.is_empty()) };
-    std::fs::write(&path, serde_json::to_string_pretty(&settings).map_err(err)?).map_err(err)?;
-    // A different app needs a fresh login.
-    spotify_logout(app, state).await
+    Ok(Status { configured: client_id().is_some(), user })
 }
 
 #[tauri::command]
 pub async fn spotify_login(app: AppHandle, state: State<'_, SpotifyState>) -> CmdResult<Profile> {
-    let id = client_id(&app).ok_or("Add your Spotify Client ID first.")?;
-    let mut c = new_client(&app, &id)?;
+    let id = client_id().ok_or(NOT_CONFIGURED)?;
+    let mut c = new_client(&app, id)?;
     let url = c.get_authorize_url(None).map_err(err)?;
 
     if let Some(old) = state.oauth_port.lock().expect("port lock").take() {

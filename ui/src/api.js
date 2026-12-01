@@ -8,7 +8,6 @@ const ERROR_EVENT = 'room-error'
 
 export const api = {
   status: () => invoke('spotify_status'),
-  setClientId: clientId => invoke('spotify_set_client_id', { clientId }),
   login: () => invoke('spotify_login'),
   logout: () => invoke('spotify_logout'),
   devices: () => invoke('spotify_devices'),
