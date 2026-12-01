@@ -518,7 +518,7 @@ function demoPlaylist() {
 
 const GENRES = {
   rock: { name: 'Rock', q: 'genre:rock' },
-  kpop: { name: 'K-pop', q: 'genre:k-pop' },
+  kpop: { name: 'K-pop', q: 'genre:k-pop', playlist: '5eBfNd6RJp1r9EqUnH5tIe' },
   pop2010s: { name: '2010s pop', q: 'genre:pop year:2010-2019' },
 };
 const genreMixName = key => `${GENRES[key].name} (random mix)`;
@@ -526,6 +526,14 @@ const genreMixName = key => `${GENRES[key].name} (random mix)`;
 // Spotify search has no "random" option, so grab pages from random spots in the top results.
 async function fetchGenre(key) {
   const g = GENRES[key];
+  // Genres with a hand-picked playlist use it; search is the backup if Spotify won't share it.
+  if (g.playlist) {
+    try { return { ...(await fetchPlaylist(g.playlist)), name: genreMixName(key) }; }
+    catch (e) {
+      console.warn(`${g.name} playlist unavailable, using search instead:`, e);
+      toast(`Couldn't read the ${g.name} playlist (${e.message}) Using Spotify search instead.`, 9000);
+    }
+  }
   const offsets = Array.from({ length: 30 }, (_, i) => i * 10).sort(() => Math.random() - 0.5).slice(0, 8);
   const pages = await Promise.all(offsets.map(o =>
     api(`/search?type=track&limit=10&market=from_token&offset=${o}&q=${encodeURIComponent(g.q)}`).catch(error => ({ error }))));
