@@ -23,6 +23,19 @@ pub enum StartMode {
     Random,
 }
 
+/// What players see of each other's boards while playing. Everything shows at results.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Boards {
+    /// Nothing until the results.
+    Hidden,
+    /// Nothing for the first half, then which spots are taken (not by what).
+    #[default]
+    Halfway,
+    /// Which spots are taken (not by what), from the first song.
+    Always,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -35,6 +48,9 @@ pub struct Settings {
     pub start_sec: u32,
     /// Think time after each clip, in seconds.
     pub think: u32,
+    /// What players see of each other's boards.
+    #[serde(default)]
+    pub boards: Boards,
 }
 
 impl Default for Settings {
@@ -45,6 +61,7 @@ impl Default for Settings {
             start_mode: StartMode::Auto,
             start_sec: START_SEC_DEFAULT,
             think: THINK_DEFAULT_S,
+            boards: Boards::default(),
         }
     }
 }
@@ -58,6 +75,7 @@ pub struct SettingsInput {
     pub start_mode: Option<StartMode>,
     pub start_sec: Option<f64>,
     pub think: Option<f64>,
+    pub boards: Option<Boards>,
 }
 
 impl SettingsInput {
@@ -69,6 +87,7 @@ impl SettingsInput {
             start_mode: self.start_mode.unwrap_or(prev.start_mode),
             start_sec: clamp(self.start_sec, START_SEC_MIN, START_SEC_MAX, prev.start_sec),
             think: clamp(self.think, THINK_MIN_S, THINK_MAX_S, prev.think),
+            boards: self.boards.unwrap_or(prev.boards),
         }
     }
 }
@@ -246,7 +265,7 @@ mod tests {
     #[test]
     fn settings_clamp_and_keep_previous() {
         let prev = Settings::default();
-        let s = SettingsInput { count: Some(999.0), clip: Some(2.4), start_mode: None, start_sec: Some(f64::NAN), think: None }.clean(&prev);
+        let s = SettingsInput { count: Some(999.0), clip: Some(2.4), start_mode: None, start_sec: Some(f64::NAN), think: None, boards: None }.clean(&prev);
         assert_eq!(s.count, COUNT_MAX);
         assert_eq!(s.clip, CLIP_MIN_S);
         assert_eq!(s.start_mode, StartMode::Auto);

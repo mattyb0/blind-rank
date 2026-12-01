@@ -317,7 +317,7 @@ fn time_up_uses_the_selected_spot() {
     r.act(HOST, Action::Place { slot: 0 }, 0).unwrap();
     r.act(GUEST, Action::Select { slot: Some(2) }, 0).unwrap();
     r.tick(clip);
-    r.tick(clip + think_ms(&r));
+    r.tick(clip + think_ms(&r) + THINK_GRACE_MS);
     assert_eq!(r.player(GUEST).unwrap().slots[2], Some(0));
     assert!(r.view(GUEST, 0).auto_placed);
     assert!(!r.view(HOST, 0).auto_placed);
@@ -329,7 +329,7 @@ fn time_up_without_selection_picks_an_open_spot() {
     let mut r = started(4);
     let clip = clip_ms(&r);
     r.tick(clip);
-    r.tick(clip + think_ms(&r));
+    r.tick(clip + think_ms(&r) + THINK_GRACE_MS);
     for id in [HOST, GUEST] {
         assert_eq!(r.player(id).unwrap().slots.iter().filter(|s| **s == Some(0)).count(), 1);
     }
@@ -350,7 +350,7 @@ fn stale_or_taken_selection_is_ignored() {
     r.act(HOST, Action::Place { slot: 3 }, 0).unwrap();
     let t = clip + ADVANCE_DELAY_MS;
     r.tick(t + clip);
-    r.tick(t + clip + think_ms(&r));
+    r.tick(t + clip + think_ms(&r) + THINK_GRACE_MS);
     let slots = &r.player(GUEST).unwrap().slots;
     assert_eq!(slots[taken], Some(0), "earlier song stays put");
     assert_eq!(slots.iter().filter(|s| **s == Some(1)).count(), 1);
@@ -370,4 +370,111 @@ fn think_setting_is_clamped() {
     assert_eq!(r.settings.think, THINK_MIN_S);
     r.act(HOST, Action::Settings { settings: settings(r#"{"think":999}"#) }, 0).unwrap();
     assert_eq!(r.settings.think, THINK_MAX_S);
+}
+
+/// Play into the second half of a 4-song game, with every song placed in the first free spot.
+fn second_half(boards: &str) -> (Room, u64) {
+    let mut r = lobby(4);
+    r.act(HOST, Action::Settings { settings: settings(&format!(r#"{{"boards":"{boards}"}}"#)) }, 0).unwrap();
+    r.act(HOST, Action::Start, 0).unwrap();
+    let mut now = 0;
+    while r.idx < r.view(HOST, now).half {
+        place_all(&mut r, now);
+        now += clip_ms(&r);
+        r.tick(now);
+        now += ADVANCE_DELAY_MS;
+        r.tick(now);
+    }
+    (r, now)
+}
+
+fn others_slots(r: &Room, viewer: &str, now: u64) -> Option<Slots> {
+    r.view(viewer, now).players.into_iter().find(|p| p.id != viewer).unwrap().slots
+}
+
+#[test]
+fn boards_setting_defaults_to_halfway() {
+    assert_eq!(Settings::default().boards, Boards::Halfway);
+    // Settings saved before the option existed still load.
+    let old: Settings = serde_json::from_str(r#"{"count":10,"clip":15,"startMode":"auto","startSec":45,"think":15}"#).unwrap();
+    assert_eq!(old.boards, Boards::Halfway);
+}
+
+#[test]
+fn hidden_boards_stay_hidden_until_results() {
+    let (mut r, mut now) = second_half("hidden");
+    assert_eq!(r.view(HOST, now).settings.boards, Boards::Hidden);
+    assert_eq!(others_slots(&r, HOST, now), None);
+    assert_eq!(others_slots(&r, GUEST, now), None);
+    // Own board still shows.
+    assert!(r.view(GUEST, now).players.iter().find(|p| p.id == GUEST).unwrap().slots.is_some());
+    while r.phase == Phase::Playing {
+        place_all(&mut r, now);
+        now += clip_ms(&r) + ADVANCE_DELAY_MS;
+        r.tick(now - ADVANCE_DELAY_MS);
+        r.tick(now);
+    }
+    assert!(matches!(others_slots(&r, HOST, now), Some(Slots::Full(_))));
+}
+
+#[test]
+fn always_shows_taken_spots_from_the_first_song() {
+    let mut r = lobby(4);
+    r.act(HOST, Action::Settings { settings: settings(r#"{"boards":"always"}"#) }, 0).unwrap();
+    r.act(HOST, Action::Start, 0).unwrap();
+    assert_eq!(others_slots(&r, HOST, 0), Some(Slots::Occupancy(vec![false; 4])));
+    place_all(&mut r, 0);
+    // The song being placed right now doesn't count, so nothing gives it away.
+    assert_eq!(others_slots(&r, HOST, 0), Some(Slots::Occupancy(vec![false; 4])));
+    let now = clip_ms(&r) + ADVANCE_DELAY_MS;
+    r.tick(clip_ms(&r));
+    r.tick(now);
+    assert_eq!(others_slots(&r, HOST, now), Some(Slots::Occupancy(vec![true, false, false, false])));
+}
+
+#[test]
+fn halfway_mode_is_unchanged() {
+    let (r, now) = second_half("halfway");
+    assert!(matches!(others_slots(&r, HOST, now), Some(Slots::Occupancy(_))));
+}
+
+#[test]
+fn switching_modes_applies_to_the_next_view() {
+    let mut r = lobby(4);
+    for (mode, want) in [("always", Boards::Always), ("hidden", Boards::Hidden), ("halfway", Boards::Halfway)] {
+        r.act(HOST, Action::Settings { settings: settings(&format!(r#"{{"boards":"{mode}"}}"#)) }, 0).unwrap();
+        // Everyone, not just the host, sees the change at once.
+        assert_eq!(r.view(GUEST, 0).settings.boards, want);
+    }
+    // Other settings stay put when only the mode changes.
+    assert_eq!(r.settings.count, 4);
+    // Guests can't change it.
+    assert!(r.act(GUEST, Action::Settings { settings: settings(r#"{"boards":"always"}"#) }, 0).is_err());
+}
+
+#[test]
+fn own_selection_is_in_your_view_only() {
+    let mut r = started(4);
+    r.act(GUEST, Action::Select { slot: Some(2) }, 0).unwrap();
+    assert_eq!(r.view(GUEST, 0).selected, Some(2));
+    assert_eq!(r.view(HOST, 0).selected, None);
+    r.act(GUEST, Action::Select { slot: None }, 0).unwrap();
+    assert_eq!(r.view(GUEST, 0).selected, None);
+}
+
+#[test]
+fn a_selection_made_as_the_countdown_ends_is_still_used() {
+    let mut r = started(4);
+    let clip = clip_ms(&r);
+    r.act(HOST, Action::Place { slot: 0 }, 0).unwrap();
+    r.tick(clip);
+    let shown_end = r.think_ends_at().unwrap();
+    // Past the end players see, but within the grace a lagging guest's pick still counts.
+    r.tick(shown_end);
+    assert!(!r.player(GUEST).unwrap().slots.contains(&Some(0)), "not placed before the grace runs out");
+    r.act(GUEST, Action::Select { slot: Some(3) }, shown_end + THINK_GRACE_MS / 2).unwrap();
+    assert_eq!(r.next_deadline(), Some(shown_end + THINK_GRACE_MS));
+    r.tick(shown_end + THINK_GRACE_MS);
+    assert_eq!(r.player(GUEST).unwrap().slots[3], Some(0));
+    assert!(r.view(GUEST, shown_end + THINK_GRACE_MS).auto_placed);
 }
