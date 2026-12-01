@@ -2,12 +2,12 @@
   <div class="grid gap-5 lg:grid-cols-[1fr_300px]">
     <div class="space-y-5">
       <!-- Now playing -->
-      <section :key="v.idx" class="relative animate-rise overflow-hidden rounded-3xl border border-default bg-default/55 p-5 backdrop-blur-xl sm:p-6">
+      <section :key="v.idx" class="relative animate-rise overflow-hidden rounded-3xl border border-default bg-default/85 p-5 sm:p-6">
         <div class="flex flex-col gap-5 sm:flex-row sm:items-center">
           <div class="relative shrink-0 self-center">
             <div
-              class="absolute -inset-3 rounded-[1.75rem] bg-gradient-to-br from-primary to-secondary opacity-60 blur-xl transition-opacity duration-700"
-              :class="clipRunning ? 'animate-pulse' : 'opacity-20'"
+              class="absolute -inset-1.5 rounded-[1.4rem] bg-gradient-to-br from-primary to-secondary transition-opacity duration-700"
+              :class="v.clipDone ? 'opacity-25' : 'opacity-90'"
             />
             <img
               v-if="art"
@@ -27,28 +27,7 @@
             <h1 class="truncate text-3xl font-black tracking-tight sm:text-4xl">{{ song.name }}</h1>
             <p class="truncate text-lg text-muted">{{ song.artists }}</p>
 
-            <div class="pt-2">
-              <UProgress :model-value="progress" size="sm" :color="thinking ? 'warning' : 'primary'" />
-              <div class="mt-2 flex items-center gap-3 text-sm">
-                <template v-if="thinking">
-                  <span
-                    class="font-mono text-2xl font-black tabular-nums"
-                    :class="thinkLeft <= urgentAt ? 'animate-pulse text-error' : 'text-warning'"
-                  >{{ thinkLeft }}s</span>
-                  <span class="text-muted">to lock in, then it's placed for you</span>
-                </template>
-                <span v-else class="text-muted">{{ clipStatus }}</span>
-                <div class="flex-1" />
-                <template v-if="host && clipRunning">
-                  <UTooltip text="Skip 15s further into the song">
-                    <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-fast-forward" aria-label="Skip ahead 15 seconds" @click="act({ type: 'skip' })" />
-                  </UTooltip>
-                  <UTooltip text="End this clip now">
-                    <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-skip-forward" aria-label="End clip" @click="act({ type: 'endclip' })" />
-                  </UTooltip>
-                </template>
-              </div>
-            </div>
+            <ClipStatus />
           </div>
         </div>
 
@@ -62,7 +41,7 @@
       </section>
 
       <!-- My board -->
-      <section class="rounded-3xl border border-default bg-default/55 p-4 backdrop-blur-xl sm:p-5">
+      <section class="rounded-3xl border border-default bg-default/85 p-4 sm:p-5">
         <div class="mb-3 flex items-center justify-between px-1">
           <h2 class="text-lg font-bold">Your ranking</h2>
           <span v-if="placedNow" class="flex items-center gap-1.5 text-sm font-semibold text-success">
@@ -107,7 +86,7 @@
 
     <!-- Everyone else -->
     <aside class="space-y-4">
-      <section class="rounded-3xl border border-default bg-default/55 p-4 backdrop-blur-xl">
+      <section class="rounded-3xl border border-default bg-default/85 p-4">
         <h2 class="mb-1 font-bold">Players</h2>
         <p class="mb-3 text-xs text-muted">
           {{ v.idx < v.half ? 'Boards stay hidden until halfway.' : 'You can see which spots are taken, not by what.' }}
@@ -157,18 +136,16 @@
 </template>
 
 <script>
-import { store, act, isHost, hostNow, placeSong, selectSlot } from '../store.js'
-import { play as sfx } from '../sfx.js'
+import { store, act, isHost, placeSong, selectSlot } from '../store.js'
+import ClipStatus from './ClipStatus.vue'
 
-const CLOCK_TICK_MS = 100
-/** Last seconds of think time that tick louder and turn red. */
-const URGENT_AT_S = 5
 /** Keys 1-9 pick spots 1-9, 0 picks spot 10. */
 const DIGIT_TEN = 10
 
 export default {
+  components: { ClipStatus },
   data() {
-    return { selected: null, clock: hostNow(), timer: null, confirmQuit: false, urgentAt: URGENT_AT_S, lastTick: null }
+    return { selected: null, confirmQuit: false }
   },
   computed: {
     v() { return store.view },
@@ -178,54 +155,17 @@ export default {
     placedNow() { return !!this.me?.placed },
     song() { return this.v.songs[this.v.idx] || {} },
     art() { return this.song.art || this.song.thumb },
-    elapsed() {
-      const play = this.v.play
-      return play ? Math.max(0, this.clock - play.startedAt) : 0
-    },
-    clipRunning() {
-      const play = this.v.play
-      return !!play && !this.v.clipDone && this.elapsed < play.clipMs
-    },
-    thinking() { return !!this.v.thinkEndsAt && !this.v.advancing },
-    thinkLeft() {
-      return this.v.thinkEndsAt ? Math.max(0, Math.ceil((this.v.thinkEndsAt - this.clock) / 1000)) : 0
-    },
-    progress() {
-      const v = this.v
-      if (this.thinking) {
-        const total = v.settings.think * 1000
-        return Math.max(0, Math.min(100, ((v.thinkEndsAt - this.clock) / total) * 100))
-      }
-      if (!v.play || v.clipDone) return 100
-      return Math.min(100, (this.elapsed / v.play.clipMs) * 100)
-    },
-    clipStatus() {
-      const v = this.v
-      if (v.advancing) return v.idx + 1 >= v.n ? 'Revealing results…' : 'Next song coming up…'
-      if (this.clipRunning) {
-        return `${Math.ceil((v.play.clipMs - this.elapsed) / 1000)}s left · from ${formatTime(v.play.startMs)}`
-      }
-      const waiting = v.players.filter(p => !p.placed).map(p => (p.id === v.you ? 'you' : p.name))
-      return waiting.length ? `Waiting on ${waiting.join(', ')}` : 'Everyone locked in'
-    },
     myAutoSpot() {
       return this.mySlots.indexOf(this.v.idx) + 1
     }
   },
   watch: {
-    'v.idx'() { this.selected = null },
-    thinkLeft(left) {
-      if (!this.thinking || this.placedNow || left === this.lastTick || left <= 0) return
-      this.lastTick = left
-      if (left <= URGENT_AT_S) sfx('urgent')
-    }
+    'v.idx'() { this.selected = null }
   },
   mounted() {
-    this.timer = setInterval(() => { this.clock = hostNow() }, CLOCK_TICK_MS)
     window.addEventListener('keydown', this.onKey)
   },
   unmounted() {
-    clearInterval(this.timer)
     window.removeEventListener('keydown', this.onKey)
   },
   methods: {
@@ -264,8 +204,4 @@ export default {
   }
 }
 
-function formatTime(ms) {
-  const s = Math.floor(ms / 1000)
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-}
 </script>

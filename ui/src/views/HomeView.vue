@@ -35,7 +35,7 @@
         <UIcon v-if="busy === 'create'" name="i-lucide-loader-circle" class="mt-3 size-5 animate-spin" />
       </button>
 
-      <div class="rounded-2xl border border-default bg-default/60 p-6 backdrop-blur-xl">
+      <div class="rounded-2xl border border-default bg-default/85 p-6">
         <p class="text-sm font-semibold uppercase tracking-wider text-muted">Join</p>
         <p class="mt-1 text-2xl font-black">Got a code?</p>
         <UPinInput
@@ -56,7 +56,7 @@
       </div>
     </section>
 
-    <section class="animate-rise rounded-2xl border border-default bg-default/60 p-5 backdrop-blur-xl [animation-delay:240ms]">
+    <section class="animate-rise rounded-2xl border border-default bg-default/85 p-5 [animation-delay:240ms]">
       <div class="mb-3 flex items-center gap-2">
         <UIcon name="i-simple-icons-spotify" class="size-5 text-[#1DB954] dark:text-[#1ED760]" />
         <h2 class="font-bold">Spotify</h2>

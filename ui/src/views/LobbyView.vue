@@ -8,7 +8,7 @@
           <span
             v-for="(ch, i) in v.code"
             :key="i"
-            class="flex size-12 animate-pop items-center justify-center rounded-xl border border-default bg-default/70 font-mono text-3xl font-black shadow-sm backdrop-blur sm:size-14"
+            class="flex size-12 animate-pop items-center justify-center rounded-xl border border-default bg-default/85 font-mono text-3xl font-black shadow-sm sm:size-14"
             :style="{ animationDelay: i * 50 + 'ms' }"
           >{{ ch }}</span>
         </div>
@@ -20,7 +20,7 @@
 
     <div class="grid gap-5 lg:grid-cols-[1fr_1.4fr]">
       <!-- Players -->
-      <section class="animate-rise rounded-2xl border border-default bg-default/60 p-5 backdrop-blur-xl [animation-delay:80ms]">
+      <section class="animate-rise rounded-2xl border border-default bg-default/85 p-5 [animation-delay:80ms]">
         <div class="mb-4 flex items-baseline justify-between">
           <h2 class="text-lg font-bold">Players</h2>
           <span class="text-sm text-muted">{{ v.players.length }} / {{ maxPlayers }}</span>
@@ -53,7 +53,7 @@
       </section>
 
       <!-- Music -->
-      <section class="animate-rise rounded-2xl border border-default bg-default/60 p-5 backdrop-blur-xl [animation-delay:160ms]">
+      <section class="animate-rise rounded-2xl border border-default bg-default/85 p-5 [animation-delay:160ms]">
         <h2 class="mb-3 text-lg font-bold">Music</h2>
 
         <div v-if="v.playlist" class="mb-4 flex items-center gap-3 rounded-xl bg-elevated/60 p-3">
@@ -116,7 +116,7 @@
     </div>
 
     <!-- Rules -->
-    <section class="animate-rise rounded-2xl border border-default bg-default/60 p-5 backdrop-blur-xl [animation-delay:240ms]">
+    <section class="animate-rise rounded-2xl border border-default bg-default/85 p-5 [animation-delay:240ms]">
       <div class="mb-4 flex items-baseline justify-between">
         <h2 class="text-lg font-bold">Rules</h2>
         <span class="text-sm text-muted">{{ host ? 'Everyone sees these live.' : 'The host sets these.' }}</span>
@@ -159,7 +159,7 @@
     </section>
 
     <!-- Action bar -->
-    <div class="fixed inset-x-0 bottom-0 z-10 border-t border-default/50 bg-default/60 backdrop-blur-xl">
+    <div class="fixed inset-x-0 bottom-0 z-10 border-t border-default/50 bg-default/85">
       <div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
         <UButton color="neutral" variant="ghost" icon="i-lucide-log-out" label="Leave" @click="act({ type: 'leave' })" />
         <div class="flex-1" />

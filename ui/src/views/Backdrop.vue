@@ -1,20 +1,29 @@
 <template>
   <div class="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-default" aria-hidden="true">
-    <!-- No art yet: slow colour blobs -->
+    <!-- No art yet: slow colour blobs (gradients, not blur filters, so they're cheap to draw) -->
     <div class="absolute inset-0 transition-opacity duration-1000" :class="hasArt ? 'opacity-0' : 'opacity-100'">
-      <div class="absolute -left-1/4 -top-1/4 size-[70vmax] animate-blob rounded-full bg-primary/25 blur-3xl motion-reduce:animate-none" />
-      <div class="absolute -bottom-1/3 -right-1/4 size-[60vmax] animate-blob rounded-full bg-secondary/25 blur-3xl [animation-delay:-9s] motion-reduce:animate-none" />
+      <div
+        class="absolute -left-1/4 -top-1/4 size-[70vmax] rounded-full bg-[radial-gradient(circle,var(--ui-primary)_0%,transparent_65%)] opacity-30 will-change-transform motion-reduce:animate-none"
+        :class="effects ? 'animate-blob' : ''"
+      />
+      <div
+        class="absolute -bottom-1/3 -right-1/4 size-[60vmax] rounded-full bg-[radial-gradient(circle,var(--ui-secondary)_0%,transparent_65%)] opacity-30 will-change-transform [animation-delay:-9s] motion-reduce:animate-none"
+        :class="effects ? 'animate-blob' : ''"
+      />
     </div>
 
-    <!-- Ambient glow from the current album art -->
-    <img
-      v-for="g in glows"
-      :key="g.url"
-      :src="g.url"
-      alt=""
-      class="absolute inset-0 size-full scale-125 object-cover blur-3xl saturate-150 transition-opacity duration-1000"
-      :class="g.url === glow ? 'opacity-50 dark:opacity-40' : 'opacity-0'"
-    />
+    <!-- Ambient glow from the current album art: a tiny thumbnail blown up, which blurs it for free -->
+    <div v-if="effects" class="absolute inset-0 flex items-center justify-center">
+      <img
+        v-for="g in glows"
+        :key="g.url"
+        :src="g.url"
+        alt=""
+        class="absolute size-8 blur-[2px] saturate-150 transition-opacity duration-1000 will-change-transform"
+        :class="g.url === glow ? 'opacity-50 dark:opacity-40' : 'opacity-0'"
+        :style="{ transform: `scale(${glowScale})` }"
+      />
+    </div>
 
     <!-- Collage: two scenes that cross-fade when the pictures change -->
     <div
@@ -26,8 +35,8 @@
       <div
         v-for="(col, c) in scene.cols"
         :key="c"
-        class="min-w-0 flex-1 motion-reduce:animate-none"
-        :class="c % 2 ? 'animate-scroll-down' : 'animate-scroll-up'"
+        class="min-w-0 flex-1 will-change-transform motion-reduce:animate-none"
+        :class="effects ? (c % 2 ? 'animate-scroll-down' : 'animate-scroll-up') : ''"
         :style="{ animationDuration: col.dur + 's' }"
       >
         <img
@@ -35,14 +44,14 @@
           :key="k"
           :src="url"
           alt=""
-          class="mb-3 block aspect-square w-full rounded-2xl object-cover shadow-lg"
-          loading="lazy"
+          class="mb-3 block aspect-square w-full rounded-2xl object-cover"
+          decoding="async"
         />
       </div>
     </div>
 
     <!-- Shade so the UI stays readable, in both colour modes -->
-    <div class="absolute inset-0 bg-default/70 dark:bg-default/75" />
+    <div class="absolute inset-0 bg-default/75 dark:bg-default/75" />
     <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_20%,var(--ui-bg)_95%)]" />
   </div>
 </template>
@@ -57,6 +66,9 @@ const MIN_COLS = 3
 const BASE_DUR_S = 34
 const DUR_STEP_S = 6
 const REBUILD_DEBOUNCE_MS = 300
+/** The glow image is 32px; this blows it up past the window's longest side. */
+const GLOW_PX = 32
+const GLOW_OVERSCAN = 1.4
 
 function shuffled(list) {
   return list.map(v => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(x => x[1])
@@ -69,6 +81,7 @@ export default {
       front: 0,
       shownKey: '',
       glows: [],
+      glowScale: 1,
       timer: null
     }
   },
@@ -98,7 +111,11 @@ export default {
       return unique([...covers, ...photos])
     },
     glow() {
-      return this.song?.art || this.urls[0] || ''
+      // The smallest image is plenty: it gets blown up into a soft glow.
+      return this.song?.thumb || this.song?.art || this.urls[0] || ''
+    },
+    effects() {
+      return store.prefs.effects !== false
     },
     hasArt() {
       return this.urls.length > 0
@@ -122,6 +139,7 @@ export default {
     }
   },
   mounted() {
+    this.sizeGlow()
     this.rebuild()
     window.addEventListener('resize', this.onResize)
   },
@@ -134,7 +152,11 @@ export default {
       clearTimeout(this.timer)
       this.timer = setTimeout(() => this.rebuild(), REBUILD_DEBOUNCE_MS)
     },
+    sizeGlow() {
+      this.glowScale = (Math.max(window.innerWidth, window.innerHeight) / GLOW_PX) * GLOW_OVERSCAN
+    },
     onResize() {
+      this.sizeGlow()
       this.shownKey = ''
       this.schedule()
     },

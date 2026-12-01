@@ -2,7 +2,7 @@
   <UApp>
     <Backdrop />
     <div class="flex min-h-screen flex-col text-default">
-      <header class="sticky top-0 z-20 border-b border-default/50 bg-default/50 backdrop-blur-xl">
+      <header class="sticky top-0 z-20 border-b border-default/50 bg-default/85">
         <div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
           <div class="flex size-8 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-secondary text-inverted shadow-lg shadow-primary/30">
             <UIcon name="i-lucide-list-ordered" class="size-5" />
@@ -19,6 +19,15 @@
             @click="copyCode"
           />
           <div class="flex-1" />
+          <UTooltip :text="effectsOn ? 'Turn off background motion (faster)' : 'Turn on background motion'">
+            <UButton
+              color="neutral"
+              variant="ghost"
+              :icon="effectsOn ? 'i-lucide-sparkles' : 'i-lucide-sparkle'"
+              :aria-label="effectsOn ? 'Turn off background motion' : 'Turn on background motion'"
+              @click="savePrefs({ effects: !effectsOn })"
+            />
+          </UTooltip>
           <UButton
             color="neutral"
             variant="ghost"
@@ -68,9 +77,11 @@ export default {
     return { copied: false }
   },
   computed: {
-    s() { return store }
+    s() { return store },
+    effectsOn() { return store.prefs.effects !== false }
   },
   methods: {
+    savePrefs,
     toggleMute() {
       savePrefs({ muted: !store.prefs.muted })
     },

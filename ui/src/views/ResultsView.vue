@@ -50,7 +50,7 @@
     </section>
 
     <!-- The rest -->
-    <section v-if="rest.length" class="rounded-3xl border border-default bg-default/55 p-4 backdrop-blur-xl sm:p-5">
+    <section v-if="rest.length" class="rounded-3xl border border-default bg-default/85 p-4 sm:p-5">
       <ol class="space-y-1.5">
         <li
           v-for="(row, i) in rest"
@@ -83,7 +83,7 @@
     <section v-if="multi" class="space-y-3">
       <h2 class="text-lg font-bold">Everyone's lists</h2>
       <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <div v-for="p in v.players" :key="p.id" class="rounded-2xl border border-default bg-default/55 p-4 backdrop-blur-xl">
+        <div v-for="p in v.players" :key="p.id" class="rounded-2xl border border-default bg-default/85 p-4">
           <div class="mb-2 flex items-center gap-2">
             <UAvatar :alt="p.name" size="sm" />
             <h3 class="font-bold">{{ p.id === v.you ? 'You' : p.name }}</h3>
@@ -98,7 +98,7 @@
       </div>
     </section>
 
-    <div class="fixed inset-x-0 bottom-0 z-10 border-t border-default/50 bg-default/60 backdrop-blur-xl">
+    <div class="fixed inset-x-0 bottom-0 z-10 border-t border-default/50 bg-default/85">
       <div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
         <UButton color="neutral" variant="ghost" icon="i-lucide-log-out" label="Leave" @click="act({ type: 'leave' })" />
         <div class="flex-1" />
