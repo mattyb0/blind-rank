@@ -10,9 +10,9 @@ Newest first. Each entry: the decision, why, and what was rejected.
 
 A collaborator on any OS should build a shareable copy with one cargo command. An `xtask` crate behind a cargo alias runs `tauri build` with the right bundle for the host OS and copies one file to `release/`. On Windows that's the plain `.exe` (WebView2 ships with Windows 10 and 11). Cross-compiling was rejected: Tauri bundles need the target OS's toolchain.
 
-## 2026-11-30: Turn off WebKit's DMA-BUF renderer on Linux
+## 2026-11-30: NVIDIA + Wayland: turn off explicit sync, not WebKit's GPU renderer
 
-WebKitGTK crashes with "Error 71 (Protocol error) dispatching to Wayland display" on NVIDIA + Wayland. `main.rs` sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` unless the user already set it.
+WebKitGTK crashes with "Error 71 (Protocol error) dispatching to Wayland display" on NVIDIA + Wayland. The common fix, `WEBKIT_DISABLE_DMABUF_RENDERER=1`, works but forces slow CPU rendering, and the app lagged badly. `main.rs` instead sets `__NV_DISABLE_EXPLICIT_SYNC=1` when the NVIDIA driver is loaded, which avoids the crash and keeps the GPU renderer. Variables the user sets themselves win. Also: no `backdrop-filter` or large `blur` filters in the UI. They're slow in WebKitGTK.
 
 ## 2026-11-30: Room codes are iroh keys (no lookup server)
 
