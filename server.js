@@ -245,6 +245,11 @@ function addPlayer(room, name) {
 }
 
 /* ---------------- HTTP ---------------- */
+const ADDONS_DIR = path.join(__dirname, 'addons');
+function listAddons() {
+  try { return fs.readdirSync(ADDONS_DIR).filter(f => /^[\w-]+\.js$/.test(f)).sort(); } catch { return []; }
+}
+
 function json(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(body));
@@ -262,8 +267,16 @@ http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   try {
     if (req.method === 'GET' && u.pathname === '/') {
+      // Optional add-ons: any .js file in ./addons is loaded after the app. Delete a file to remove it.
+      const addons = listAddons().map(f => `<script src="/addons/${f}"></script>`).join('\n');
+      const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replace('</body>', `${addons}\n</body>`);
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-      return fs.createReadStream(path.join(__dirname, 'index.html')).pipe(res);
+      return res.end(html);
+    }
+    const addon = u.pathname.match(/^\/addons\/([\w-]+\.js)$/);
+    if (req.method === 'GET' && addon && listAddons().includes(addon[1])) {
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+      return fs.createReadStream(path.join(ADDONS_DIR, addon[1])).pipe(res);
     }
     if (req.method === 'GET' && u.pathname === '/api/config') return json(res, 200, { clientId: CLIENT_ID });
 
