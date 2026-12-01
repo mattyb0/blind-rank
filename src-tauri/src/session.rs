@@ -1,7 +1,8 @@
 //! This device's place in a room: hosting one (running the engine) or a guest in someone
 //! else's (relaying actions and views over iroh). The UI only sees `View` JSON either way.
 //!
-//! Player ids are iroh `EndpointId`s, which QUIC authenticates, so a guest can't act as
+//! A hosted room listens on a key derived from its code, so guests find it from the code
+//! alone. Player ids are iroh `EndpointId`s, which QUIC authenticates, so a guest can't act as
 //! someone else and keeps their board when they reconnect.
 
 use std::collections::HashMap;
@@ -14,7 +15,7 @@ use blind_rank_engine::rng::Rng;
 use blind_rank_engine::{Action, Effect, Room, Settings};
 use iroh::endpoint::{Connection, presets};
 use iroh::protocol::{AcceptError, ProtocolHandler, Router};
-use iroh::{Endpoint, EndpointAddr, EndpointId, RelayMode, SecretKey};
+use iroh::{Endpoint, EndpointAddr, RelayMode, SecretKey};
 use serde_json::Value;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
@@ -43,9 +44,10 @@ pub struct Session(Arc<Inner>);
 struct Inner {
     mode: Mutex<Mode>,
     sink: Arc<dyn Sink>,
+    /// This device's identity, used when joining other rooms.
     key: SecretKey,
     network: Network,
-    router: tokio::sync::OnceCell<Router>,
+    device: tokio::sync::OnceCell<Endpoint>,
     next_conn: AtomicU64,
 }
 
@@ -59,6 +61,8 @@ struct Host {
     room: Room,
     me: String,
     peers: HashMap<String, Peer>,
+    /// Accepts guests on the room's code-derived key. Shut down when the room ends.
+    router: Router,
 }
 
 struct Peer {
@@ -87,6 +91,31 @@ fn room_code(rng: &mut Rng) -> String {
         .collect()
 }
 
+/// Uppercase, drop spaces and dashes, and check it could be a room code.
+pub fn normalize_code(input: &str) -> Option<String> {
+    let code: String = input.chars().filter(|c| !c.is_whitespace() && *c != '-').collect::<String>().to_uppercase();
+    (code.len() == ROOM_CODE_LEN && code.bytes().all(|b| ROOM_CODE_ALPHABET.contains(&b))).then_some(code)
+}
+
+/// The iroh key a room with this code is hosted on. Guests derive the same key, so the
+/// code alone finds the host.
+pub fn room_key(code: &str) -> SecretKey {
+    use sha2::{Digest, Sha256};
+    let digest: [u8; 32] = Sha256::digest(format!("{ROOM_KEY_CONTEXT}{code}")).into();
+    SecretKey::from_bytes(&digest)
+}
+
+async fn bind(network: Network, key: SecretKey) -> Result<Endpoint, String> {
+    let builder = match network {
+        Network::Public => Endpoint::builder(presets::N0),
+        Network::LocalOnly => Endpoint::builder(presets::Minimal)
+            .relay_mode(RelayMode::Disabled)
+            .bind_addr(SocketAddr::from(([127, 0, 0, 1], 0)))
+            .map_err(|e| e.to_string())?,
+    };
+    builder.secret_key(key).bind().await.map_err(|e| format!("Couldn't start networking: {e}"))
+}
+
 impl Session {
     pub fn new(sink: Arc<dyn Sink>, key: SecretKey, network: Network) -> Self {
         Self(Arc::new(Inner {
@@ -94,7 +123,7 @@ impl Session {
             sink,
             key,
             network,
-            router: tokio::sync::OnceCell::new(),
+            device: tokio::sync::OnceCell::new(),
             next_conn: AtomicU64::new(0),
         }))
     }
@@ -103,59 +132,48 @@ impl Session {
         self.0.mode.lock().expect("session lock")
     }
 
-    /// The iroh endpoint, started on first use. It also accepts guests while we host.
-    async fn router(&self) -> Result<&Router, String> {
-        self.0
-            .router
-            .get_or_try_init(|| async {
-                let builder = match self.0.network {
-                    Network::Public => Endpoint::builder(presets::N0),
-                    Network::LocalOnly => Endpoint::builder(presets::Minimal)
-                        .relay_mode(RelayMode::Disabled)
-                        .bind_addr(SocketAddr::from(([127, 0, 0, 1], 0)))
-                        .map_err(|e| e.to_string())?,
-                };
-                let endpoint = builder
-                    .secret_key(self.0.key.clone())
-                    .bind()
-                    .await
-                    .map_err(|e| format!("Couldn't start networking: {e}"))?;
-                Ok::<_, String>(Router::builder(endpoint).accept(ALPN, Accept(self.clone())).spawn())
-            })
-            .await
+    /// This device's endpoint, for joining rooms. Started on first use.
+    async fn device(&self) -> Result<&Endpoint, String> {
+        self.0.device.get_or_try_init(|| bind(self.0.network, self.0.key.clone())).await
     }
 
+    /// The hosted room's address, for tests that can't use DNS lookup.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub async fn endpoint_addr(&self) -> Result<EndpointAddr, String> {
-        Ok(self.router().await?.endpoint().addr())
-    }
-
-    /// What guests paste to join: this device's EndpointId.
-    pub async fn ticket(&self) -> Result<String, String> {
-        Ok(self.router().await?.endpoint().id().to_string())
+    pub fn room_addr(&self) -> Option<EndpointAddr> {
+        match &*self.lock() {
+            Mode::Host(h) => Some(h.router.endpoint().addr()),
+            _ => None,
+        }
     }
 
     pub async fn host(&self, name: &str) -> Result<Value, String> {
-        let me = self.ticket().await?;
         let mut rng = Rng::new(getrandom::u64().unwrap_or_else(|_| now_ms()));
-        let room = Room::new(room_code(&mut rng), me.clone(), name, Settings::default(), rng.next_u64());
+        let code = room_code(&mut rng);
+        let endpoint = bind(self.0.network, room_key(&code)).await?;
+        if self.0.network == Network::Public {
+            // Reach a relay first, so the room is findable by the time someone types the code.
+            let _ = tokio::time::timeout(HOST_ONLINE_TIMEOUT, endpoint.online()).await;
+        }
+        let me = endpoint.id().to_string();
+        let router = Router::builder(endpoint).accept(ALPN, Accept(self.clone())).spawn();
+        let room = Room::new(code, me.clone(), name, Settings::default(), rng.next_u64());
         let view = json(&room.view(&me, now_ms()));
         let mut mode = self.lock();
         self.leave_current(&mut mode);
-        *mode = Mode::Host(Host { room, me, peers: HashMap::new() });
+        *mode = Mode::Host(Host { room, me, peers: HashMap::new(), router });
         Ok(view)
     }
 
-    pub async fn join(&self, ticket: &str, name: &str) -> Result<Value, String> {
-        let id: EndpointId = ticket.trim().parse().map_err(|_| "That room ticket doesn't look right.")?;
-        self.join_addr(id.into(), name).await
+    pub async fn join(&self, code: &str, name: &str) -> Result<Value, String> {
+        let code = normalize_code(code).ok_or(format!("Room codes are {ROOM_CODE_LEN} letters."))?;
+        if matches!(&*self.lock(), Mode::Host(h) if h.room.code == code) {
+            return Err("That's your own room.".into());
+        }
+        self.join_addr(room_key(&code).public().into(), name).await
     }
 
     pub async fn join_addr(&self, addr: EndpointAddr, name: &str) -> Result<Value, String> {
-        let endpoint = self.router().await?.endpoint().clone();
-        if addr.id == endpoint.id() {
-            return Err("That's your own room.".into());
-        }
+        let endpoint = self.device().await?.clone();
         let conn = tokio::time::timeout(JOIN_TIMEOUT, endpoint.connect(addr, ALPN))
             .await
             .map_err(|_| "Couldn't reach that room. Is the host still open?")?
@@ -293,6 +311,11 @@ impl Session {
                 for peer in h.peers.values() {
                     let _ = peer.tx.send(ToGuest::Closed);
                 }
+                // Give the "closed" notices a moment to go out, then free the room's key.
+                tokio::spawn(async move {
+                    tokio::time::sleep(LEAVE_FLUSH).await;
+                    let _ = h.router.shutdown().await;
+                });
             }
             Mode::Guest(g) => {
                 let _ = g.tx.send(ToHost::Act { action: serde_json::json!({ "type": "leave" }) });
@@ -453,7 +476,7 @@ mod tests {
         let (guest, mut guest_rx) = session();
 
         host.host("Hosty").await.unwrap();
-        let addr = host.endpoint_addr().await.unwrap();
+        let addr = host.room_addr().unwrap();
         let first = guest.join_addr(addr, "Guesty").await.unwrap();
         assert_eq!(first["players"].as_array().unwrap().len(), 2);
         let guest_id = first["you"].as_str().unwrap().to_string();
@@ -501,14 +524,49 @@ mod tests {
         assert!(guest.view().is_none());
     }
 
+    #[test]
+    fn room_codes() {
+        assert_eq!(normalize_code(" kxb-mqt ").as_deref(), Some("KXBMQT"));
+        assert_eq!(normalize_code("KXBMQ"), None, "too short");
+        assert_eq!(normalize_code("KXBMQI"), None, "I is not in the alphabet");
+        assert_eq!(room_key("KXBMQT").public(), room_key("KXBMQT").public());
+        assert_ne!(room_key("KXBMQT").public(), room_key("KXBMQW").public());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn host_listens_on_the_code_key() {
+        let (host, _rx) = session();
+        let view = host.host("Hosty").await.unwrap();
+        let code = view["code"].as_str().unwrap();
+        assert_eq!(code.len(), ROOM_CODE_LEN);
+        assert_eq!(host.room_addr().unwrap().id, room_key(code).public());
+        assert_eq!(view["you"], room_key(code).public().to_string());
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn joining_a_full_or_closed_room_fails() {
         let (host, _host_rx) = session();
         let (guest, _guest_rx) = session();
         host.host("Hosty").await.unwrap();
-        let addr = host.endpoint_addr().await.unwrap();
+        let addr = host.room_addr().unwrap();
         host.act(json!({ "type": "leave" })).unwrap();
         let err = guest.join_addr(addr, "Guesty").await.unwrap_err();
         assert!(err.contains("closed"), "{err}");
+    }
+
+    /// The real path: a guest finds the host from the room code alone, through n0's
+    /// public relays and DNS. Needs the internet, so it only runs when asked:
+    /// `cargo test -p blind-rank -- --ignored public_join_by_code`
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore]
+    async fn public_join_by_code() {
+        let (htx, _hrx) = unbounded_channel();
+        let (gtx, _grx) = unbounded_channel();
+        let host = Session::new(Arc::new(TestSink(htx)), SecretKey::generate(), Network::Public);
+        let guest = Session::new(Arc::new(TestSink(gtx)), SecretKey::generate(), Network::Public);
+        let view = host.host("Hosty").await.unwrap();
+        let code = view["code"].as_str().unwrap().to_lowercase();
+        let joined = guest.join(&code, "Guesty").await.unwrap();
+        assert_eq!(joined["players"].as_array().unwrap().len(), 2);
     }
 }

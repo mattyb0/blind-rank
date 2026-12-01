@@ -9,16 +9,16 @@ Status as of the rewrite branch. Update this when you finish or start something 
 - [x] Playlist loading (handles Spotify's 2026 `/items` rename)
 - [x] Spotify Connect playback (device picker, play from position, pause at clip end)
 - [x] Nuxt UI screens: home, lobby, game, results
-- [x] Online rooms over iroh: the host shares a ticket, guests join by pasting it, with reconnects and kicks (loopback-tested)
+- [x] Online rooms over iroh: 6-letter room codes with no lookup server, plus reconnects and kicks (tested on loopback and over n0's public relays)
+- [x] Spotify login on the home screen, with the one-time Client ID setup inline
 - [x] `cargo build-app`: one shareable file per OS (Windows .exe, Linux AppImage, macOS .dmg)
 
 ## Next
 
 1. **Verify on real hardware.** Login, devices and clip playback on Linux, Windows and macOS, plus an online game between two networks.
 2. **Clock sync.** Guests estimate the host clock offset (ping/pong) so clips line up. Today a guest assumes zero latency.
-3. **Short room codes.** A ticket is a 64-character key. A small lookup service on the VPS could map 4-letter codes to tickets.
-4. **Self-hosted iroh relay** on the VPS, so we don't depend on n0's public relays.
-5. **CI release builds** running `cargo build-app` on Windows, macOS and Linux runners, with the Client ID as a secret.
+3. **Self-hosted iroh relay** on the VPS, so we don't depend on n0's public relays.
+4. **CI release builds** running `cargo build-app` on Windows, macOS and Linux runners, with the Client ID as a secret.
 
 ## Later
 

@@ -20,8 +20,8 @@
 
 ## Online play (iroh)
 
-- Every install has an iroh keypair (`iroh_secret.key` in the app data folder). Its public key, the **EndpointId**, is the device's address *and* its player id. QUIC authenticates it, so nobody can act as another player, and reconnecting keeps your board.
-- The **ticket** a host shares is just their EndpointId. iroh's default setup (n0 DNS/pkarr lookup) finds the host's relay and addresses from it.
+- Every install has an iroh keypair (`iroh_secret.key` in the app data folder). Its public key, the **EndpointId**, is the device's player id when it joins rooms. QUIC authenticates it, so nobody can act as another player, and reconnecting keeps your board.
+- A hosted room gets its **own endpoint**, keyed by `SHA-256("blind-rank/room-key/v1:" + code)`. Guests derive the same key from the **6-letter room code** they type, and iroh's default setup (n0 DNS/pkarr lookup) finds the host's relay and addresses from it.
 - A connection starts through a **relay** (encrypted end to end; the relay can't read it) and upgrades to a direct UDP path by hole punching when the network allows. No port forwarding.
 - Protocol: ALPN `blind-rank/1`, one bidirectional stream per guest, frames of `u32` big-endian length + JSON. Guest → host: `hello`, `act`. Host → guest: `view`, `error`, `kicked`, `closed`.
 - The host's machine *is* the game. If the host leaves, the room closes for everyone (the engine's host handover only applies to a future server-hosted mode).

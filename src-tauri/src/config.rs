@@ -41,7 +41,13 @@ pub const ROOM_EVENT: &str = "room-view";
 
 /// Letters used in room codes (no I, L, O to avoid mix-ups).
 pub const ROOM_CODE_ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ";
-pub const ROOM_CODE_LEN: usize = 4;
+/// 23^6 ≈ 148 million codes, so two live rooms almost never share one.
+pub const ROOM_CODE_LEN: usize = 6;
+/// A room's iroh key is SHA-256(ROOM_KEY_CONTEXT + code). Anyone with the code can
+/// derive the host's address, so no lookup server is needed. Bump on breaking changes.
+pub const ROOM_KEY_CONTEXT: &str = "blind-rank/room-key/v1:";
+/// How long creating a room waits for its endpoint to reach a relay (so guests can find it).
+pub const HOST_ONLINE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Event name for errors the UI should show (e.g. a refused action from the host).
 pub const ERROR_EVENT: &str = "room-error";

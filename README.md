@@ -2,7 +2,7 @@
 
 Blind-rank songs from a Spotify playlist with friends. Every song plays a clip, and everyone locks it into a spot on their board before the next one, with no moving it later. At the end comes the big reveal: everyone's lists, a group ranking, and which songs were unanimous or most divisive.
 
-This is a desktop app (Tauri 2 + Rust + Vue/Nuxt UI). One player hosts a room and shares a ticket, and friends join over the internet. No server and no port forwarding needed. See [docs/roadmap.md](docs/roadmap.md).
+This is a desktop app (Tauri 2 + Rust + Vue/Nuxt UI). One player hosts a room and shares its 6-letter code, and friends join over the internet. No server and no port forwarding needed. See [docs/roadmap.md](docs/roadmap.md).
 
 ## Run it
 

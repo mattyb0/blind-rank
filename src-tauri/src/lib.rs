@@ -21,7 +21,6 @@ pub fn run() {
             spotify::spotify_playlist,
             game::game_create,
             game::game_join,
-            game::game_ticket,
             game::game_view,
             game::game_act,
         ])

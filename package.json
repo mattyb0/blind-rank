@@ -13,6 +13,7 @@
   },
   "devDependencies": {
     "@iconify-json/lucide": "^1.2.162",
+    "@iconify-json/simple-icons": "^1.2.105",
     "@tauri-apps/cli": "^2.13.0",
     "@vitejs/plugin-vue": "^6.0.11",
     "vite": "^8.4.0"

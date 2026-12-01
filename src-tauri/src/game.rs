@@ -62,13 +62,8 @@ pub async fn game_create(session: State<'_, Session>, name: String) -> Result<Va
 }
 
 #[tauri::command]
-pub async fn game_join(session: State<'_, Session>, ticket: String, name: String) -> Result<Value, String> {
-    session.join(&ticket, &name).await
-}
-
-#[tauri::command]
-pub async fn game_ticket(session: State<'_, Session>) -> Result<String, String> {
-    session.ticket().await
+pub async fn game_join(session: State<'_, Session>, code: String, name: String) -> Result<Value, String> {
+    session.join(&code, &name).await
 }
 
 #[tauri::command]

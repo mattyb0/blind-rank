@@ -21,7 +21,8 @@ Blind Rank: friends rank songs from a Spotify playlist "blind". Each song plays 
 ```bash
 npm install                 # once
 npm run app                 # run the desktop app in dev mode (Vite + Tauri)
-cargo test --workspace      # all Rust tests
+cargo test --workspace      # all Rust tests (offline)
+cargo test -p blind-rank -- --ignored   # also the internet test (join by code via n0 relays)
 npm run build               # frontend only
 cargo build-app             # one shareable file for this OS, in release/
 ```

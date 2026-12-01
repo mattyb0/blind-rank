@@ -10,9 +10,9 @@ A collaborator on any OS should build a shareable copy with one cargo command. A
 
 WebKitGTK crashes with "Error 71 (Protocol error) dispatching to Wayland display" on NVIDIA + Wayland. `main.rs` sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` unless the user already set it.
 
-## 2026-11-30: The ticket is the host's EndpointId, not a room code
+## 2026-11-30: Room codes are iroh keys (no lookup server)
 
-There's no server to map short codes to hosts yet, and an EndpointId is all iroh needs to connect. Short codes can come later through a lookup service.
+A room is hosted on an iroh key derived from its 6-letter code (`SHA-256("blind-rank/room-key/v1:" + code)`). A guest who types the code derives the same public key and connects. iroh's DNS lookup finds the relay and addresses, so no server of ours is involved. Trade-offs: anyone who knows a code can derive its key and could pose as that room's host, and two rooms worldwide with the same live code would clash (1 in 148 million per code). Fine for friends' games. If it ever isn't, a lookup service on the VPS can map codes to real host keys. Rejected: pasting a 64-character EndpointId ticket, because it was unintuitive.
 
 ## 2026-11-30: Spotify Connect for playback, not librespot or the Web Playback SDK
 

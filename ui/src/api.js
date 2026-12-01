@@ -17,8 +17,7 @@ export const api = {
   playlist: link => invoke('spotify_playlist', { link }),
 
   createRoom: name => invoke('game_create', { name }),
-  joinRoom: (ticket, name) => invoke('game_join', { ticket, name }),
-  ticket: () => invoke('game_ticket'),
+  joinRoom: (code, name) => invoke('game_join', { code, name }),
   view: () => invoke('game_view'),
   act: action => invoke('game_act', { action }),
   onRoom: handler => listen(ROOM_EVENT, e => handler(e.payload)),
