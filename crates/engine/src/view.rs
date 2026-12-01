@@ -29,6 +29,8 @@ pub struct View {
     pub think_ends_at: Option<u64>,
     /// True right after this player's current song was placed for them.
     pub auto_placed: bool,
+    /// The spot this player has selected for the current song (used if time runs out).
+    pub selected: Option<usize>,
     pub advancing: bool,
     pub players: Vec<PlayerView>,
     pub results: Option<Vec<ResultRow>>,
@@ -82,7 +84,12 @@ impl Room {
         let show_all = self.phase == Phase::Results;
         let n = self.songs.len();
         let half = n / 2;
-        let show_occupancy = self.phase == Phase::Playing && self.idx >= half;
+        let show_occupancy = self.phase == Phase::Playing
+            && match self.settings.boards {
+                Boards::Hidden => false,
+                Boards::Halfway => self.idx >= half,
+                Boards::Always => true,
+            };
         let visible = match self.phase {
             Phase::Lobby => 0,
             Phase::Results => n,
@@ -96,9 +103,9 @@ impl Room {
                 name: p.name.clone(),
                 online: p.online,
                 placed: self.phase == Phase::Playing && self.placed_current(p),
-                // Own board always. Others: hidden for the first half, then which spots are
-                // taken (not by what, and not counting the song being placed right now),
-                // then everything at results.
+                // Own board always. Others, while playing: per `settings.boards`, nothing or
+                // which spots are taken (not by what, and not counting the song being placed
+                // right now). Everything at results.
                 slots: if p.id == pid || show_all {
                     Some(Slots::Full(p.slots.clone()))
                 } else if show_occupancy {
@@ -130,6 +137,11 @@ impl Room {
             think_ends_at: if self.phase == Phase::Playing { self.think_ends_at() } else { None },
             auto_placed: self.phase == Phase::Playing
                 && self.player(pid).is_some_and(|p| p.auto_placed == Some(self.idx)),
+            selected: if self.phase == Phase::Playing {
+                self.player(pid).and_then(|p| p.tentative).filter(|&(song, _)| song == self.idx).map(|(_, slot)| slot)
+            } else {
+                None
+            },
             advancing: self.advancing(),
             players,
             results: show_all.then(|| self.results()),

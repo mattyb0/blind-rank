@@ -15,7 +15,7 @@
         size="xl"
         icon="i-lucide-user-round"
         maxlength="24"
-        placeholder="Your name"
+        :placeholder="spotifyName || 'Your name'"
         class="mx-auto block w-full max-w-sm"
         :ui="{ base: 'text-center' }"
       />
@@ -77,6 +77,11 @@ export default {
   data() {
     return { name: store.prefs.name, code: [], busy: '', codeLength: ROOM_CODE_LEN }
   },
+  computed: {
+    spotifyName() { return store.spotify?.user?.name || '' },
+    /** What we join as: the typed name, else the Spotify name (the room picks one if both are empty). */
+    playerName() { return this.name.trim() || this.spotifyName }
+  },
   methods: {
     async run(kind, fn) {
       this.busy = kind
@@ -90,12 +95,12 @@ export default {
       }
     },
     create() {
-      return this.run('create', () => api.createRoom(this.name.trim()))
+      return this.run('create', () => api.createRoom(this.playerName))
     },
     join() {
       const code = this.code.join('')
       if (code.length !== this.codeLength) return
-      return this.run('join', () => api.joinRoom(code, this.name.trim()))
+      return this.run('join', () => api.joinRoom(code, this.playerName))
     }
   }
 }

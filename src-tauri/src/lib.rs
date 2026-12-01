@@ -18,6 +18,7 @@ pub fn run() {
             spotify::spotify_devices,
             spotify::spotify_play,
             spotify::spotify_pause,
+            spotify::spotify_volume,
             spotify::spotify_playlist,
             spotify::spotify_genre,
             spotify::spotify_artist_images,

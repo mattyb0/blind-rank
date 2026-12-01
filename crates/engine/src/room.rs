@@ -214,7 +214,7 @@ impl Room {
             self.end_clip(now);
             changed = true;
         }
-        if self.think_ends_at.is_some_and(|t| now >= t) {
+        if self.think_ends_at.is_some_and(|t| now >= t + THINK_GRACE_MS) {
             self.think_ends_at = None;
             self.auto_place(now);
             changed = true;
@@ -235,10 +235,12 @@ impl Room {
 
     /// The earliest time `tick` has work to do.
     pub fn next_deadline(&self) -> Option<u64> {
-        [self.clip_ends_at, self.think_ends_at, self.advance_at].into_iter().flatten().min()
+        let think = self.think_ends_at.map(|t| t + THINK_GRACE_MS);
+        [self.clip_ends_at, think, self.advance_at].into_iter().flatten().min()
     }
 
-    /// When think time runs out, if it's running.
+    /// When think time runs out for players, if it's running. Undecided players are placed
+    /// `THINK_GRACE_MS` after this.
     pub fn think_ends_at(&self) -> Option<u64> {
         self.think_ends_at
     }

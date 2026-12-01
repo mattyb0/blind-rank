@@ -25,11 +25,19 @@
           <h2 class="text-lg font-bold">Players</h2>
           <span class="text-sm text-muted">{{ v.players.length }} / {{ maxPlayers }}</span>
         </div>
-        <ul class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-2">
+        <TransitionGroup
+          tag="ul"
+          class="relative grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-2"
+          enter-active-class="transition duration-300 ease-out"
+          enter-from-class="opacity-0 scale-90"
+          leave-active-class="absolute transition duration-200 ease-in"
+          leave-to-class="opacity-0 scale-90"
+          move-class="transition-transform duration-300"
+        >
           <li
             v-for="p in v.players"
             :key="p.id"
-            class="group relative flex animate-pop items-center gap-2.5 rounded-xl bg-elevated/60 p-2.5"
+            class="group relative flex items-center gap-2.5 rounded-xl bg-elevated/60 p-2.5"
           >
             <UChip :color="p.online ? 'success' : 'neutral'" inset position="bottom-right">
               <UAvatar :alt="p.name" size="md" />
@@ -49,7 +57,7 @@
               @click="act({ type: 'kick', target: p.id })"
             />
           </li>
-        </ul>
+        </TransitionGroup>
       </section>
 
       <!-- Music -->
@@ -156,6 +164,30 @@
           />
         </div>
       </div>
+
+      <div class="mt-6 border-t border-default/60 pt-5">
+        <p class="mb-2 text-sm font-medium">What you see of other boards</p>
+        <div class="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="What you see of other boards">
+          <button
+            v-for="m in boardModes"
+            :key="m.value"
+            type="button"
+            role="radio"
+            :aria-checked="v.settings.boards === m.value"
+            :disabled="!host"
+            :data-mode="m.value"
+            class="flex items-start gap-3 rounded-xl border p-3 text-left transition-colors disabled:cursor-default"
+            :class="v.settings.boards === m.value ? 'border-primary bg-primary/10' : 'border-default hover:border-accented enabled:hover:bg-elevated/60'"
+            @click="set('boards', m.value)"
+          >
+            <UIcon :name="m.icon" class="mt-0.5 size-5 shrink-0" :class="v.settings.boards === m.value ? 'text-primary' : 'text-muted'" />
+            <span>
+              <span class="block text-sm font-semibold">{{ m.label }}</span>
+              <span class="block text-xs text-muted">{{ m.help }}</span>
+            </span>
+          </button>
+        </div>
+      </div>
     </section>
 
     <!-- Action bar -->
@@ -181,7 +213,7 @@
 
 <script>
 import { api } from '../api.js'
-import { store, act, isHost, loadMusic, savePrefs, showError, demoPlaylist, GENRES, genreMixName } from '../store.js'
+import { store, roomView, act, isHost, loadMusic, savePrefs, showError, demoPlaylist, GENRES, genreMixName } from '../store.js'
 import * as rules from '../rules.js'
 
 const MAX_PLAYERS = 8 // engine rules::MAX_PLAYERS
@@ -189,7 +221,7 @@ const COVER_STACK = 5
 
 export default {
   data() {
-    const s = store.view.settings
+    const s = roomView().settings
     return {
       rules,
       maxPlayers: MAX_PLAYERS,
@@ -204,6 +236,11 @@ export default {
         { label: 'Playlist', value: 'playlist', slot: 'playlist', icon: 'i-lucide-list-music' },
         { label: 'Demo', value: 'demo', slot: 'demo', icon: 'i-lucide-flask-conical' }
       ],
+      boardModes: [
+        { value: 'hidden', label: 'Hidden', icon: 'i-lucide-eye-off', help: 'Nothing until the results.' },
+        { value: 'halfway', label: 'From halfway', icon: 'i-lucide-eye-closed', help: 'Taken spots show after half the songs.' },
+        { value: 'always', label: 'Always', icon: 'i-lucide-eye', help: 'Taken spots show from the first song.' }
+      ],
       startModes: [
         { label: 'Around the chorus', value: 'auto' },
         { label: 'Same point in every song', value: 'fixed' },
@@ -212,7 +249,7 @@ export default {
     }
   },
   computed: {
-    v() { return store.view },
+    v() { return roomView() },
     host() { return isHost() },
     sliders() {
       const maxCount = Math.min(rules.COUNT_MAX, this.v.playlist?.count || rules.COUNT_MAX)

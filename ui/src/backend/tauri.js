@@ -14,6 +14,7 @@ export const tauriBackend = {
   devices: () => invoke('spotify_devices'),
   play: (deviceId, uri, positionMs) => invoke('spotify_play', { deviceId, uri, positionMs: Math.round(positionMs) }),
   pause: deviceId => invoke('spotify_pause', { deviceId }),
+  volume: (deviceId, percent) => invoke('spotify_volume', { deviceId, percent: Math.round(percent) }),
   playlist: link => invoke('spotify_playlist', { link }),
   genre: key => invoke('spotify_genre', { key }),
   artistImages: ids => invoke('spotify_artist_images', { ids }),

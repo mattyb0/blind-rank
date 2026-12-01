@@ -2,9 +2,15 @@
 // the functions here.
 import { reactive } from 'vue'
 import { api } from './api.js'
-import { play as sfx, setMuted } from './sfx.js'
+import { play as sfx, setVolume as setSfxVolume } from './sfx.js'
 
 const PREFS_KEY = 'blind-rank:prefs'
+/** Volumes are 0–100, like Spotify's. */
+const MAX_VOLUME = 100
+/** Music volume to come back to after unmuting, when we never saw one. */
+const DEFAULT_MUSIC_VOLUME = 60
+/** Send Spotify at most one volume change this often while a slider is dragged. */
+const VOLUME_SEND_MS = 250
 
 function loadPrefs() {
   try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {} } catch { return {} }
@@ -13,35 +19,49 @@ function loadPrefs() {
 export function savePrefs(patch) {
   Object.assign(store.prefs, patch)
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(store.prefs)) } catch { /* private mode */ }
-  setMuted(store.prefs.muted)
+  applySfxVolume()
+}
+
+function applySfxVolume() {
+  setSfxVolume(store.prefs.muted ? 0 : store.prefs.sfxVolume / MAX_VOLUME)
 }
 
 export const store = reactive({
   view: null,
+  /** The last room view we had. A screen fading out after we leave the room keeps showing
+   *  this, instead of breaking on `view` being null. */
+  lastView: null,
   /** host clock minus local clock, from the last view */
   clockOffset: 0,
   spotify: null,
   devices: [],
-  /** artist id -> photo url, for backgrounds */
-  artistImages: {},
-  prefs: { name: '', deviceId: null, playlist: '', muted: false, ...loadPrefs() },
+  prefs: { name: '', deviceId: null, playlist: '', muted: false, sfxVolume: MAX_VOLUME, musicVolume: DEFAULT_MUSIC_VOLUME, ...loadPrefs() },
+  /** The picked Spotify device's volume, or null if it doesn't say (then we can't change it either). */
+  deviceVolume: null,
   error: '',
   /** play.id we last started on Spotify, so each clip starts once */
   playingId: null
 })
-setMuted(store.prefs.muted)
+applySfxVolume()
 
 export function showError(e) {
   store.error = typeof e === 'string' ? e : (e?.message || String(e))
 }
 
 export function isHost() {
-  return !!store.view && store.view.you === store.view.hostId
+  const v = roomView()
+  return !!v && v.you === v.hostId
+}
+
+/** The room view for screens: the current one, or the last one while a screen fades out. */
+export function roomView() {
+  return store.view || store.lastView
 }
 
 export function setView(view) {
   const prev = store.view
   store.view = view
+  if (view) store.lastView = view
   if (view) store.clockOffset = view.now - Date.now()
   soundsFor(prev, view)
   syncPlayback()
@@ -102,20 +122,52 @@ export async function refreshDevices() {
     store.devices = await api.devices()
     const known = store.devices.some(d => d.id === store.prefs.deviceId)
     if (!known) savePrefs({ deviceId: (store.devices.find(d => d.active) || store.devices[0])?.id ?? null })
+    const device = store.devices.find(d => d.id === store.prefs.deviceId)
+    store.deviceVolume = device?.volume ?? null
   } catch (e) {
     showError(e)
   }
 }
 
-/** Fetch artist photos we don't have yet (needs a Spotify login on this device). */
-export async function loadArtistImages(ids) {
-  if (!store.spotify?.user) return
-  const missing = ids.filter(id => id && !(id in store.artistImages))
-  if (!missing.length) return
-  for (const id of missing) store.artistImages[id] = null // don't ask twice
-  try {
-    Object.assign(store.artistImages, await api.artistImages(missing))
-  } catch { /* backgrounds are optional */ }
+// Spotify volume changes go out at most every VOLUME_SEND_MS, always ending on the latest.
+let volumeTimer = null
+let pendingVolume = null
+
+function sendMusicVolume(percent) {
+  pendingVolume = percent
+  if (!volumeTimer) flushMusicVolume()
+}
+
+function flushMusicVolume() {
+  const percent = pendingVolume
+  pendingVolume = null
+  if (percent == null) {
+    volumeTimer = null
+    return
+  }
+  api.volume(store.prefs.deviceId, percent).catch(showError)
+  volumeTimer = setTimeout(flushMusicVolume, VOLUME_SEND_MS)
+}
+
+/** Set the music volume on this device's Spotify (0–100). Moving it up unmutes. */
+export function setMusicVolume(percent) {
+  store.deviceVolume = percent
+  if (percent > 0) savePrefs({ musicVolume: percent, muted: false })
+  sendMusicVolume(percent)
+}
+
+export function setEffectsVolume(percent) {
+  savePrefs({ sfxVolume: percent, muted: store.prefs.muted && percent === 0 })
+}
+
+/** Mute or unmute everything: sound effects, and the music on this device's Spotify. */
+export function toggleMute() {
+  const muted = !store.prefs.muted
+  savePrefs({ muted })
+  if (!store.spotify?.user || store.deviceVolume == null) return
+  const percent = muted ? 0 : (store.prefs.musicVolume || DEFAULT_MUSIC_VOLUME)
+  store.deviceVolume = percent
+  sendMusicVolume(percent)
 }
 
 // Start each clip on this device's Spotify once, and pause when it's over.

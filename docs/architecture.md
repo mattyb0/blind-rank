@@ -66,7 +66,8 @@ Actions are JSON tagged on `type`: `settings`, `playlist`, `start`, `place`, `se
 - A song moves on only when its clip is over **and** every player has placed it, then 1.5 s later.
 - After a clip ends, anyone who hasn't locked in gets **think time** (3–120 s). When it runs out they're placed automatically: in the spot they had selected (`select` action), or a random open spot.
 - The host can skip 15 s ahead, end a clip early, end the game, or remove players.
-- Boards are hidden for the first half of the game. After that, others see which spots are taken (not by what, and not the song being placed right now). Everything shows at results.
+- What players see of each other's boards is a host setting (`boards`): **hidden** until the results, **halfway** (hidden for the first half, then which spots are taken; the default), or **always** (taken spots from the first song). "Taken" never says by what, and never counts the song being placed right now. Everything shows at results.
+- Think time players see ends at `thinkEndsAt`; undecided players are placed 800 ms later (`THINK_GRACE_MS`), so a guest whose countdown lags the host's by network delay still gets the spot they picked. When a player's own countdown hits zero with a spot selected, their app also locks it in.
 - Results: songs sorted by average spot, with unanimous songs and the most divisive one(s) flagged.
 - At most 8 players. Nobody joins mid-game. If the host leaves, the first remaining player becomes host.
 
@@ -81,5 +82,12 @@ The host's machine runs the engine, so the host could in principle read everyone
 ## UI
 
 - `ui/src/store.js` holds the view and plays sound effects for what changed between views (`ui/src/sfx.js`, synthesized with Web Audio, no audio files).
-- `ui/src/views/Backdrop.vue` draws the background: a scrolling collage of the playlist's covers and artist photos (from `view.playlist.covers` / `artists`), focused on the current song's cover and artist while a clip plays, with a blurred glow of the album art.
+- `ui/src/views/Backdrop.vue` draws the background: two slow theme-coloured gradients and a glow of the current album art (a 32px image scaled up), which cross-fades only when the song changes.
+- Phases change through Vue's `<Transition mode="out-in">` in `App.vue`. A screen fading out reads `roomView()` (the last room view), since `store.view` is already null after leaving.
+- Keep re-renders cheap: anything that follows the clock lives in `ClipStatus.vue`, which only re-renders when its text changes; the progress bar animates itself with the `v-countdown-bar` directive (`ui/src/directives.js`). List rows that rarely change use `v-memo`.
+- Errors show as Nuxt UI toasts (`store.error` → `App.vue`), so they go away by themselves.
+
+## UI tests
+
+`npm run test:ui` (watch) or `npx vitest run`: Vitest + Vue Test Utils in happy-dom, mounting real components with Nuxt UI inside `UApp` (`ui/test/helpers.js`). The backend is mocked (`ui/test/setup.js`). Tests cover what players see (notices, board modes, picks) and render counts, so a change that starts redrawing on every clock tick fails a test.
 - Genre mixes are defined twice: `GENRES` in `src-tauri/src/config.rs` (queries, playlists) and `ui/src/store.js` (emoji, colours). Keys must match.
