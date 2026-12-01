@@ -6,10 +6,12 @@ const NOISE_SECONDS = 1
 let ctx = null
 let master = null
 let noise = null
-let muted = false
+/** 0 (silent) to 1 (full), from the volume control. */
+let volume = 1
 
-export function setMuted(value) {
-  muted = !!value
+export function setVolume(value) {
+  volume = Math.min(1, Math.max(0, value))
+  if (master) master.gain.value = MASTER_GAIN * volume
 }
 
 function audio() {
@@ -18,7 +20,7 @@ function audio() {
     if (!Ctx) return null
     ctx = new Ctx()
     master = ctx.createGain()
-    master.gain.value = MASTER_GAIN
+    master.gain.value = MASTER_GAIN * volume
     master.connect(ctx.destination)
   }
   if (ctx.state === 'suspended') ctx.resume()
@@ -95,7 +97,7 @@ const SOUNDS = {
 }
 
 export function play(name) {
-  if (muted) return
+  if (volume <= 0) return
   const ac = audio()
   const sound = SOUNDS[name]
   if (!ac || !sound) return

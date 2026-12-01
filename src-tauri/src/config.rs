@@ -75,6 +75,9 @@ pub const GENRES: &[Genre] = &[
     Genre { key: "pop2010s", name: "2010s pop", query: "genre:pop year:2010-2019", playlist: None },
 ];
 
+/// Spotify's volume scale is 0–100.
+pub const MAX_VOLUME: u8 = 100;
+
 /// Spotify caps search pages at 10 results for Development Mode apps (2026).
 pub const SEARCH_PAGE: u32 = 10;
 /// Pages are drawn from the first SEARCH_DEPTH results, at random offsets.

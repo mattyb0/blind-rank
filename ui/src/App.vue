@@ -28,13 +28,7 @@
               @click="savePrefs({ effects: !effectsOn })"
             />
           </UTooltip>
-          <UButton
-            color="neutral"
-            variant="ghost"
-            :icon="s.prefs.muted ? 'i-lucide-volume-x' : 'i-lucide-volume-2'"
-            :aria-label="s.prefs.muted ? 'Turn sounds on' : 'Mute sounds'"
-            @click="toggleMute"
-          />
+          <VolumeControl />
           <SpotifyPanel />
           <UColorModeButton />
         </div>
@@ -64,6 +58,7 @@
 import { store, savePrefs } from './store.js'
 import Backdrop from './views/Backdrop.vue'
 import SpotifyPanel from './views/SpotifyPanel.vue'
+import VolumeControl from './views/VolumeControl.vue'
 import HomeView from './views/HomeView.vue'
 import LobbyView from './views/LobbyView.vue'
 import GameView from './views/GameView.vue'
@@ -72,7 +67,7 @@ import ResultsView from './views/ResultsView.vue'
 const COPIED_MS = 1500
 
 export default {
-  components: { Backdrop, SpotifyPanel, HomeView, LobbyView, GameView, ResultsView },
+  components: { Backdrop, SpotifyPanel, VolumeControl, HomeView, LobbyView, GameView, ResultsView },
   data() {
     return { copied: false }
   },
@@ -82,9 +77,6 @@ export default {
   },
   methods: {
     savePrefs,
-    toggleMute() {
-      savePrefs({ muted: !store.prefs.muted })
-    },
     async copyCode() {
       try {
         await navigator.clipboard.writeText(store.view.code)
