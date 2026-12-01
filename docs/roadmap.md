@@ -10,6 +10,8 @@ Status as of the rewrite branch. Update this when you finish or start something 
 - [x] Spotify Connect playback (device picker, play from position, pause at clip end)
 - [x] Nuxt UI screens: home, lobby, game, results
 - [x] Online rooms over iroh: 6-letter room codes with no lookup server, plus reconnects and kicks (tested on loopback and over n0's public relays)
+- [x] Ported from upstream main: think timer with auto-place, genre mixes (Rock, K-pop, 2010s pop), artist-photo background (now for every game, not just K-pop)
+- [x] UX remake: animated collage backdrop with album glow, glass panels, pin-input join, sliders, keyboard picking (1–9, Enter), podium reveal with confetti, synthesized sound effects with a mute toggle
 - [x] Spotify login on the home screen, with the one-time Client ID setup inline
 - [x] `cargo build-app`: one shareable file per OS (Windows .exe, Linux AppImage, macOS .dmg)
 

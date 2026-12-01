@@ -40,6 +40,8 @@ pub struct PlaylistSummary {
     pub count: usize,
     /// A sample of the playlist's album covers, for backgrounds.
     pub covers: Vec<String>,
+    /// A sample of the playlist's main artist ids, for background photos.
+    pub artists: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -117,6 +119,7 @@ impl Room {
                 name: p.name.clone(),
                 count: p.tracks.len(),
                 covers: sample_covers(&p.tracks),
+                artists: sample_artists(&p.tracks),
             }),
             n,
             idx: self.idx,
@@ -169,6 +172,18 @@ fn sample_covers(tracks: &[Track]) -> Vec<String> {
         .iter()
         .map(|t| if t.art.is_empty() { &t.thumb } else { &t.art })
         .filter(|u| !u.is_empty() && seen.insert(u.as_str()))
+        .take(crate::rules::COVER_SAMPLE)
+        .cloned()
+        .collect()
+}
+
+/// Up to `COVER_SAMPLE` distinct main-artist ids, in playlist order.
+fn sample_artists(tracks: &[Track]) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    tracks
+        .iter()
+        .map(|t| &t.artist_id)
+        .filter(|id| !id.is_empty() && seen.insert(id.as_str()))
         .take(crate::rules::COVER_SAMPLE)
         .cloned()
         .collect()

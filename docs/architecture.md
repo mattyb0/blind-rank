@@ -35,12 +35,13 @@
 - `room.tick(now_ms) -> bool` runs passed deadlines (clip end, next song). Call it when `room.next_deadline()` passes, or on a short interval.
 - `room.view(player_id, now_ms) -> View` is everything that player may see, as JSON-ready camelCase.
 
-Actions are JSON tagged on `type`: `settings`, `playlist`, `start`, `place`, `skip`, `endclip`, `endgame`, `lobby`, `kick`, `leave`.
+Actions are JSON tagged on `type`: `settings`, `playlist`, `start`, `place`, `select`, `skip`, `endclip`, `endgame`, `lobby`, `kick`, `leave`.
 
 ## Game rules (summary)
 
 - The host picks the playlist and rules: song count (3–50), clip length (5–60 s), and where clips start (around the chorus, a fixed point, or random).
 - A song moves on only when its clip is over **and** every player has placed it, then 1.5 s later.
+- After a clip ends, anyone who hasn't locked in gets **think time** (3–120 s). When it runs out they're placed automatically: in the spot they had selected (`select` action), or a random open spot.
 - The host can skip 15 s ahead, end a clip early, end the game, or remove players.
 - Boards are hidden for the first half of the game. After that, others see which spots are taken (not by what, and not the song being placed right now). Everything shows at results.
 - Results: songs sorted by average spot, with unanimous songs and the most divisive one(s) flagged.
@@ -53,3 +54,9 @@ Each device plays audio on its own Spotify account through **Spotify Connect**: 
 ## Trust model
 
 The host's machine runs the engine, so the host could in principle read everyone's boards. That's fine for a game among friends. If that changes, the fix is a commit–reveal scheme for placements.
+
+## UI
+
+- `ui/src/store.js` holds the view and plays sound effects for what changed between views (`ui/src/sfx.js`, synthesized with Web Audio, no audio files).
+- `ui/src/views/Backdrop.vue` draws the background: a scrolling collage of the playlist's covers and artist photos (from `view.playlist.covers` / `artists`), focused on the current song's cover and artist while a clip plays, with a blurred glow of the album art.
+- Genre mixes are defined twice: `GENRES` in `src-tauri/src/config.rs` (queries, playlists) and `ui/src/store.js` (emoji, colours). Keys must match.

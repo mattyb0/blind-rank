@@ -4,6 +4,14 @@ Blind-rank songs from a Spotify playlist with friends. Every song plays a clip, 
 
 This is a desktop app (Tauri 2 + Rust + Vue/Nuxt UI). One player hosts a room and shares its 6-letter code, and friends join over the internet. No server and no port forwarding needed. See [docs/roadmap.md](docs/roadmap.md).
 
+## How a game works
+
+1. The host creates a room and picks the music: a genre mix (Rock, K-pop, 2010s pop), a playlist, or demo songs. Then sets the rules: how many songs, listening time, think time and where clips start.
+2. Friends join with the 6-letter room code (up to 8 players).
+3. Each song plays a clip. Pick a spot and lock it in. When the clip ends, anyone still deciding gets the think time, then is placed automatically (in their selected spot, or a random open one).
+4. Other boards stay hidden for the first half. After that you see which spots are taken, not by what.
+5. **The big reveal:** a podium, the group ranking, and the unanimous and most divisive songs.
+
 ## Run it
 
 ```bash

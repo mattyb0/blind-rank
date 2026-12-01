@@ -1,19 +1,40 @@
 <template>
   <UApp>
-    <div class="min-h-screen bg-default text-default">
-      <header class="flex items-center gap-3 border-b border-default px-4 py-3">
-        <UIcon name="i-lucide-list-ordered" class="size-6 text-primary" />
-        <span class="text-lg font-bold">Blind Rank</span>
-        <UBadge v-if="s.view" variant="subtle" color="neutral" :label="`Room ${s.view.code}`" />
-        <div class="flex-1" />
-        <SpotifyPanel />
-        <UColorModeButton />
+    <Backdrop />
+    <div class="flex min-h-screen flex-col text-default">
+      <header class="sticky top-0 z-20 border-b border-default/50 bg-default/50 backdrop-blur-xl">
+        <div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
+          <div class="flex size-8 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-secondary text-inverted shadow-lg shadow-primary/30">
+            <UIcon name="i-lucide-list-ordered" class="size-5" />
+          </div>
+          <span class="text-lg font-black tracking-tight">Blind Rank</span>
+          <UButton
+            v-if="s.view"
+            color="neutral"
+            variant="soft"
+            size="sm"
+            class="font-mono tracking-widest"
+            :icon="copied ? 'i-lucide-check' : 'i-lucide-hash'"
+            :label="s.view.code"
+            @click="copyCode"
+          />
+          <div class="flex-1" />
+          <UButton
+            color="neutral"
+            variant="ghost"
+            :icon="s.prefs.muted ? 'i-lucide-volume-x' : 'i-lucide-volume-2'"
+            :aria-label="s.prefs.muted ? 'Turn sounds on' : 'Mute sounds'"
+            @click="toggleMute"
+          />
+          <SpotifyPanel />
+          <UColorModeButton />
+        </div>
       </header>
 
-      <main class="mx-auto max-w-5xl p-4">
+      <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
         <UAlert
           v-if="s.error"
-          class="mb-4"
+          class="mb-4 animate-rise"
           color="error"
           variant="subtle"
           icon="i-lucide-circle-alert"
@@ -31,17 +52,35 @@
 </template>
 
 <script>
-import { store } from './store.js'
+import { store, savePrefs } from './store.js'
+import Backdrop from './views/Backdrop.vue'
 import SpotifyPanel from './views/SpotifyPanel.vue'
 import HomeView from './views/HomeView.vue'
 import LobbyView from './views/LobbyView.vue'
 import GameView from './views/GameView.vue'
 import ResultsView from './views/ResultsView.vue'
 
+const COPIED_MS = 1500
+
 export default {
-  components: { SpotifyPanel, HomeView, LobbyView, GameView, ResultsView },
+  components: { Backdrop, SpotifyPanel, HomeView, LobbyView, GameView, ResultsView },
+  data() {
+    return { copied: false }
+  },
   computed: {
     s() { return store }
+  },
+  methods: {
+    toggleMute() {
+      savePrefs({ muted: !store.prefs.muted })
+    },
+    async copyCode() {
+      try {
+        await navigator.clipboard.writeText(store.view.code)
+        this.copied = true
+        setTimeout(() => { this.copied = false }, COPIED_MS)
+      } catch { /* the code is on screen anyway */ }
+    }
   }
 }
 </script>

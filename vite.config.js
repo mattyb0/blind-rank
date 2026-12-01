@@ -15,7 +15,7 @@ export default defineConfig({
     ui({
       router: false,
       root: projectRoot,
-      ui: { colors: { primary: 'green', neutral: 'zinc' } }
+      ui: { colors: { primary: 'pink', secondary: 'violet', neutral: 'zinc' } }
     })
   ],
   server: { port: DEV_PORT, strictPort: true },

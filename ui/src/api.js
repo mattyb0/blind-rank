@@ -14,6 +14,8 @@ export const api = {
   play: (deviceId, uri, positionMs) => invoke('spotify_play', { deviceId, uri, positionMs: Math.round(positionMs) }),
   pause: deviceId => invoke('spotify_pause', { deviceId }),
   playlist: link => invoke('spotify_playlist', { link }),
+  genre: key => invoke('spotify_genre', { key }),
+  artistImages: ids => invoke('spotify_artist_images', { ids }),
 
   createRoom: name => invoke('game_create', { name }),
   joinRoom: (code, name) => invoke('game_join', { code, name }),
