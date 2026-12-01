@@ -2,6 +2,10 @@
 
 Newest first. Each entry: the decision, why, and what was rejected.
 
+## 2026-12-01: Every player brings their own Spotify Client ID
+
+Release builds ship without a Client ID, and the home screen walks each player through making a free Spotify app and pasting its Client ID (saved in the app's config folder; a built-in `.env` ID still works for local builds, and a pasted one wins). Why: in Development Mode a Spotify app only works for 5 accounts its owner adds by hand, so the release with the owner's ID baked in gave everyone else a 403 at login (seen on Windows, 2026-12-01). A 403 at login now says so in plain words. This replaces the two Client ID entries below. Rejected: one shared app (the 5-account cap), and Spotify's extended quota (needs a registered business and a review).
+
 ## 2026-12-01: Calendar versions, picked by the release workflow
 
 Releases are numbered YEAR.MONTH.N (2026.12.1, 2026.12.2, then 2027.1.1), worked out when the Release workflow runs and stamped into the build, rather than bumped by hand in three files. Nobody has to remember to bump anything, the number says when a build is from, and it can't drift from the tag. Months have no leading zero so the version stays valid semver. Rejected: manual semver (three files to keep in sync, and the old workflow only warned on a mismatch), and committing the stamped version back (noise commits and a write token in every run).

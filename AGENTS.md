@@ -23,7 +23,7 @@ Blind Rank: friends rank songs from a Spotify playlist "blind". Each song plays 
 
 ```bash
 npm install                 # once
-cp .env.example .env        # once, then set SPOTIFY_CLIENT_ID (see docs/spotify.md)
+cp .env.example .env        # optional: bake in your SPOTIFY_CLIENT_ID (players can also paste one in the app; docs/spotify.md)
 npm run app                 # run the desktop app in dev mode (Vite + Tauri)
 cargo test --workspace      # all Rust tests (offline)
 npx vitest run              # UI tests (npm test runs both)

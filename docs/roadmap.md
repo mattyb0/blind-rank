@@ -36,4 +36,3 @@ Status as of the rewrite branch. Update this when you finish or start something 
 ## Open questions
 
 - Should guests without Premium hear anything? Today they rely on the host's speaker.
-- Spotify Development Mode allows 5 allowlisted users per Client ID. Do we ask everyone to bring their own Client ID, or apply for an extended quota?

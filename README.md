@@ -29,11 +29,11 @@ To try it without Spotify, create a room and choose **Use demo songs**.
 cargo build-app
 ```
 
-This builds for the OS you run it on and puts one file in `release/`: a `.exe` on Windows, an `.AppImage` on Linux, a `.dmg` on macOS. Send that file to friends on the same OS. The Spotify Client ID from `.env` is baked in. To build all three at once on GitHub, see [docs/releasing.md](docs/releasing.md).
+This builds for the OS you run it on and puts one file in `release/`: a `.exe` on Windows, an `.AppImage` on Linux, a `.dmg` on macOS. Send that file to friends on the same OS. A Spotify Client ID in `.env` is baked in, if you set one. To build all three at once on GitHub, see [docs/releasing.md](docs/releasing.md).
 
 ## Spotify
 
-Whoever builds the app sets up a Spotify developer app once and puts its Client ID in `.env` (copy `.env.example`). Friends just click **Log in with Spotify**. Playback goes through Spotify Connect, so each player needs Premium and Spotify open on some device. Full steps: [docs/spotify.md](docs/spotify.md).
+Each player makes a free Spotify developer app once and pastes its Client ID in the app; the home screen shows the steps (Spotify only lets 5 hand-added accounts use someone else's app). Playback goes through Spotify Connect, so each player needs Premium and Spotify open on some device. Full steps: [docs/spotify.md](docs/spotify.md).
 
 ## Docs
 

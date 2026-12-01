@@ -25,7 +25,7 @@ The run tests the workspace on Linux, then runs `cargo build-app` on each OS, th
 
 ## Spotify Client ID
 
-The builds bake in the Client ID set as `SPOTIFY_CLIENT_ID` at the top of `.github/workflows/release.yml` (the repo owner's Spotify app). To use a different Spotify app, change it there in a normal commit. It isn't a secret: login uses PKCE with no client secret, and every build contains the ID anyway. Anyone who logs in with a release build must be on that app's User Management list in the Spotify dashboard (5 people in development mode).
+Release builds ship without a Client ID (`SPOTIFY_CLIENT_ID: ""` at the top of `.github/workflows/release.yml`): each player pastes their own in the app, following the steps on its home screen (docs/spotify.md). A baked-in ID only works for that Spotify app's 5 allow-listed accounts; everyone else got a 403 at login. To make a build for one friend group that shares an app, set the ID there in a commit; players can still switch to their own.
 
 ## What friends see
 

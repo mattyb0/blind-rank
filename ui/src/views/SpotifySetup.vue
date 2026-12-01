@@ -10,15 +10,38 @@
       description="The browser version doesn't connect to Spotify yet. You can still join rooms, rank, and hear the host's speaker, or host with the demo playlist."
     />
 
-    <!-- Built without a Client ID -->
-    <UAlert
-      v-else-if="status && !status.configured"
-      color="error"
-      variant="subtle"
-      icon="i-lucide-circle-alert"
-      title="Spotify isn't set up in this build"
-      description="Whoever built this app: copy .env.example to .env, set SPOTIFY_CLIENT_ID, and rebuild. See docs/spotify.md. You can still play along without Spotify."
-    />
+    <!-- One-time setup: every player uses their own free Spotify developer app (Spotify only lets
+         5 accounts use someone else's), so the steps are right here. -->
+    <template v-else-if="status && (!status.configured || editing)">
+      <p class="text-sm">
+        <b>One-time setup:</b> Spotify only lets an app work for people its owner adds by hand, so make
+        your own free Spotify app (about 2 minutes) and paste its Client ID here.
+      </p>
+      <ol class="list-decimal space-y-1.5 pl-5 text-sm text-muted">
+        <li>
+          Open the
+          <UButton variant="link" size="xs" class="p-0" label="Spotify developer dashboard" data-test="dashboard" @click="openDashboard" />,
+          log in, and choose <b>Create app</b>. Any name and description will do.
+        </li>
+        <li>
+          Under <b>Redirect URIs</b>, add exactly
+          <code class="rounded bg-elevated px-1 text-default select-all" data-test="redirect">{{ status.redirectUri }}</code>
+        </li>
+        <li>Tick <b>Web API</b>, accept the terms, and save.</li>
+        <li>Copy the <b>Client ID</b> shown on your app's page (not the client secret) and paste it below.</li>
+        <li>Friends who want to log in with your app instead: add their Spotify email under <b>User Management</b> (up to 5).</li>
+      </ol>
+      <form class="flex gap-2" @submit.prevent="saveClientId">
+        <UInput v-model="clientId" class="flex-1 font-mono" placeholder="32-character Client ID" aria-label="Spotify Client ID" />
+        <UButton type="submit" label="Save" :loading="busy === 'save'" :disabled="!clientId.trim()" />
+      </form>
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-xs text-muted">
+          No Spotify? Skip this. You can still join, rank, and hear the host's speaker.
+        </p>
+        <UButton v-if="editing" color="neutral" variant="link" size="xs" label="Cancel" @click="editing = false" />
+      </div>
+    </template>
 
     <!-- Logged in -->
     <template v-else-if="user">
@@ -58,6 +81,12 @@
         No Spotify? Skip this. You can still join, rank, and hear the host's speaker.
       </p>
     </template>
+
+    <!-- Which Spotify app this copy uses, and a way to switch (a 403 at login means this account isn't on its list) -->
+    <p v-if="status?.clientId && !editing" class="text-center text-xs text-dimmed" data-test="app-id">
+      {{ status.ownClientId ? 'Your' : 'Built-in' }} Spotify app <code>{{ status.clientId.slice(0, 6) }}…</code>
+      <UButton color="neutral" variant="link" size="xs" label="Use a different Spotify app" @click="startEditing" />
+    </p>
   </div>
 </template>
 
@@ -67,7 +96,7 @@ import { store, savePrefs, showError, refreshSpotify, refreshDevices } from '../
 
 export default {
   data() {
-    return { busy: '' }
+    return { busy: '', editing: false, clientId: '' }
   },
   computed: {
     s() { return store },
@@ -88,8 +117,23 @@ export default {
     },
     async run(name, fn) {
       this.busy = name
-      try { await fn() } catch (e) { showError(e) } finally { this.busy = '' }
+      let ok = false
+      try { await fn(); ok = true } catch (e) { showError(e) } finally { this.busy = '' }
       await refreshSpotify()
+      return ok
+    },
+    startEditing() {
+      this.clientId = store.spotify?.ownClientId ? store.spotify.clientId : ''
+      this.editing = true
+    },
+    openDashboard() {
+      api.openDashboard().catch(showError)
+    },
+    async saveClientId() {
+      if (await this.run('save', () => api.setClientId(this.clientId))) {
+        this.editing = false
+        this.clientId = ''
+      }
     },
     login() {
       return this.run('login', () => api.login())

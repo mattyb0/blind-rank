@@ -30,11 +30,11 @@ env:
     libxdo-dev libssl-dev build-essential file patchelf
   # Files on the run page are a stopgap. A GitHub Release keeps them for good.
   ARTIFACT_DAYS: 14
-  # The owner's Spotify app, baked into every build so the app can log in. A Client ID
-  # isn't a secret (login uses PKCE, with no client secret, and every build contains it),
-  # so it lives here rather than in a repo secret. Friends who log in must be on this app's
-  # User Management list. See docs/spotify.md.
-  SPOTIFY_CLIENT_ID: ec03472bda0149ffb502fe08bfc3b4b0
+  # Release builds ship without a Spotify Client ID: in Development Mode a Spotify app only works
+  # for 5 accounts its owner adds by hand, so a baked-in ID gave everyone else a 403 at login.
+  # Each player pastes their own Client ID in the app (setup steps on the home screen). Set an ID
+  # here only for a build meant for that app's allow-listed friends. See docs/spotify.md.
+  SPOTIFY_CLIENT_ID: ""
 
 jobs:
   version:
@@ -77,10 +77,9 @@ jobs:
       - name: Report the Spotify Client ID
         run: |
           if [ -n "$SPOTIFY_CLIENT_ID" ]; then
-            echo "Spotify Client ID: **baked in** (\`SPOTIFY_CLIENT_ID\` in this workflow)." >> "$GITHUB_STEP_SUMMARY"
+            echo "Spotify Client ID: **baked in** (\`SPOTIFY_CLIENT_ID\` in this workflow). Only that app's allow-listed accounts can log in with it; others can paste their own." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::warning::SPOTIFY_CLIENT_ID is empty in the workflow, so these builds have no Spotify login."
-            echo "Spotify Client ID: **missing**. Set \`SPOTIFY_CLIENT_ID\` at the top of the workflow." >> "$GITHUB_STEP_SUMMARY"
+            echo "Spotify Client ID: **none built in**. Each player pastes their own in the app (the usual setup)." >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/checkout@v7
       - name: Version script tests

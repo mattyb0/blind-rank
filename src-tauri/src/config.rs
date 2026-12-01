@@ -26,10 +26,18 @@ pub const SCOPES: &[&str] = &[
     "playlist-read-collaborative",
 ];
 
-/// Baked in at build time from `.env` or the environment (see build.rs). The only
-/// source: players never type a Client ID.
+/// Optionally baked in at build time from `.env` or the environment (see build.rs), for
+/// local builds. A Client ID the player pastes in the app wins. Release builds ship
+/// without one: Spotify's Development Mode only lets 5 allow-listed accounts use an app,
+/// so every player brings their own.
 pub const BUILTIN_CLIENT_ID: Option<&str> = option_env!("SPOTIFY_CLIENT_ID");
 pub const TOKEN_CACHE_FILE: &str = "spotify_token.json";
+/// The player's own settings (their Client ID), in the app's config folder.
+pub const SETTINGS_FILE: &str = "settings.json";
+/// Spotify Client IDs are 32 hex characters.
+pub const CLIENT_ID_LEN: usize = 32;
+/// Where players make their own Spotify app.
+pub const DASHBOARD_URL: &str = "https://developer.spotify.com/dashboard";
 
 /// How often the host checks game deadlines (clip end, next song).
 pub const TICK_INTERVAL: Duration = Duration::from_millis(100);

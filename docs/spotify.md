@@ -1,15 +1,20 @@
 # Spotify
 
-## One-time setup (only whoever builds the app)
+## One-time setup (each player)
 
-1. Go to https://developer.spotify.com/dashboard and open your app, or **Create app**.
-2. Add this Redirect URI exactly: `http://127.0.0.1:43821/callback`. `127.0.0.1` means "this computer", so this one entry works for every player's copy. The port is `REDIRECT_PORT` in `src-tauri/src/config.rs`.
-3. Tick **Web API**, then save.
-4. Copy `.env.example` to `.env` in the repo root and set `SPOTIFY_CLIENT_ID` to your **Client ID**. Never put the client secret anywhere: the app uses PKCE and doesn't need it.
-5. Build: `cargo build-app` (or `npm run app` for development). The ID is baked in, and players never type it.
-6. Under **User Management**, add the Spotify email of each friend who'll log in (5 max).
+A Spotify app in Development Mode only works for its owner and up to 5 accounts they add by hand; anyone else gets a 403 when logging in. So every player uses their own free Spotify app. The app's home screen shows these steps:
 
-A build without a Client ID shows players an error asking whoever built it to do the steps above. Everyone can still join and rank without Spotify, and listen on the host's speaker.
+1. Open https://developer.spotify.com/dashboard (the app has a button for it), log in and **Create app**. Any name and description.
+2. Add this Redirect URI exactly: `http://127.0.0.1:43821/callback`. The app shows it, ready to copy. The port is `REDIRECT_PORT` in `src-tauri/src/config.rs`.
+3. Tick **Web API**, accept the terms, save.
+4. Copy the **Client ID** (never the client secret: login uses PKCE and doesn't need it) and paste it in the app. It's saved in the app's config folder (`settings.json`) and wins over any built-in ID.
+5. Optional: add friends' Spotify emails under **User Management** (5 max) so they can log in with your app instead of making their own.
+
+"Use a different Spotify app" (under the login button) switches to another Client ID; a 403 at login says to do that. Logging in is optional: anyone can join and rank without Spotify and hear the host's speaker.
+
+## Built-in Client ID (local builds)
+
+For your own builds you can bake in an ID: copy `.env.example` to `.env`, set `SPOTIFY_CLIENT_ID`, and build (`cargo build-app` or `npm run app`). Players can still paste their own. Release builds ship without one (`SPOTIFY_CLIENT_ID: ""` in `.github/workflows/release.yml`).
 
 ## Limits (Development Mode, 2026)
 

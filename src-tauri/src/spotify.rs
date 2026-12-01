@@ -2,11 +2,12 @@
 //! Tokens stay on this device, in the app data folder.
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 
 use rspotify::model::{ArtistId, Market, PlayableId, PlayableItem, PlaylistId, SearchResult, SearchType, TrackId};
 use rspotify::prelude::*;
 use rspotify::{AuthCodePkceSpotify, Config, Credentials, OAuth};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_oauth::OauthConfig;
 use tauri_plugin_opener::OpenerExt;
@@ -26,9 +27,22 @@ pub struct SpotifyState {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
-    /// False when the app was built without a Spotify Client ID (see `.env.example`).
+    /// True once there's a Client ID to log in with: this player's own, or one built in.
     pub configured: bool,
+    /// The Client ID in use, so the UI can show which Spotify app this is.
+    pub client_id: Option<String>,
+    /// True when the ID is the one this player pasted in, false when it's built in.
+    pub own_client_id: bool,
+    /// What to register as the Redirect URI in the Spotify dashboard.
+    pub redirect_uri: String,
     pub user: Option<Profile>,
+}
+
+/// This player's own settings, in the app's config folder.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AppSettings {
+    client_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -75,13 +89,50 @@ fn err(e: impl std::fmt::Display) -> String {
 
 /* ---------- settings + client ---------- */
 
-/// Baked in at build time from `.env` or the environment (see build.rs).
-fn client_id() -> Option<&'static str> {
-    BUILTIN_CLIENT_ID.filter(|s| !s.is_empty())
+fn settings_path(app: &AppHandle) -> CmdResult<PathBuf> {
+    Ok(app.path().app_config_dir().map_err(err)?.join(SETTINGS_FILE))
 }
 
-const NOT_CONFIGURED: &str = "This copy of Blind Rank was built without a Spotify Client ID. \
-Whoever built it: copy .env.example to .env, set SPOTIFY_CLIENT_ID, and rebuild.";
+fn read_settings(app: &AppHandle) -> AppSettings {
+    settings_path(app)
+        .ok()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+/// The Client ID to log in with: the player's own (pasted in the app) first, else one built in from `.env`
+/// (handy for local builds; release builds ship without one, so every player brings their own).
+/// Returns the ID and whether it's the player's own.
+fn client_id(app: &AppHandle) -> Option<(String, bool)> {
+    let own = read_settings(app).client_id.filter(|s| !s.is_empty());
+    own.map(|id| (id, true)).or_else(|| BUILTIN_CLIENT_ID.filter(|s| !s.is_empty()).map(|id| (id.to_string(), false)))
+}
+
+/// A pasted Client ID, trimmed: 32 hex characters, or empty to go back to the built-in one.
+fn check_client_id(input: &str) -> CmdResult<Option<String>> {
+    let id = input.trim();
+    if id.is_empty() {
+        return Ok(None);
+    }
+    if id.len() != CLIENT_ID_LEN || !id.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(format!(
+            "That doesn't look like a Client ID. It's {CLIENT_ID_LEN} letters and numbers, under your app's name on the Spotify dashboard."
+        ));
+    }
+    Ok(Some(id.to_ascii_lowercase()))
+}
+
+const NOT_CONFIGURED: &str = "Set up your Spotify Client ID first (the steps are right here).";
+
+/// Spotify answers 403 to "who is this?" when the account isn't on the Spotify app's User Management list.
+const NOT_ALLOWED: &str = "Spotify won't let this account use this Spotify app: it isn't on the app's User Management \
+list. Use your own Client ID (\"Use a different Spotify app\"), or ask whoever owns this one to add your Spotify email.";
+
+fn me_err(e: impl std::fmt::Display) -> String {
+    let s = e.to_string();
+    if s.contains("403") { NOT_ALLOWED.into() } else { s }
+}
 
 fn new_client(app: &AppHandle, client_id: &str) -> CmdResult<AuthCodePkceSpotify> {
     let data_dir = app.path().app_data_dir().map_err(err)?;
@@ -107,9 +158,9 @@ async fn client<'a>(
 ) -> CmdResult<tokio::sync::MutexGuard<'a, Option<AuthCodePkceSpotify>>> {
     let mut guard = state.client.lock().await;
     if guard.is_none()
-        && let Some(id) = client_id()
+        && let Some((id, _)) = client_id(app)
     {
-        let c = new_client(app, id)?;
+        let c = new_client(app, &id)?;
         if let Ok(Some(token)) = c.read_token_cache(true).await {
             *c.get_token().lock().await.map_err(|_| "token lock poisoned")? = Some(token);
             *guard = Some(c);
@@ -119,7 +170,7 @@ async fn client<'a>(
 }
 
 async fn profile(c: &AuthCodePkceSpotify) -> CmdResult<Profile> {
-    let me = c.me().await.map_err(err)?;
+    let me = c.me().await.map_err(me_err)?;
     Ok(Profile { name: me.display_name.unwrap_or_else(|| me.id.to_string()) })
 }
 
@@ -132,13 +183,37 @@ pub async fn spotify_status(app: AppHandle, state: State<'_, SpotifyState>) -> C
         Some(c) => profile(c).await.ok(),
         None => None,
     };
-    Ok(Status { configured: client_id().is_some(), user })
+    let id = client_id(&app);
+    Ok(Status {
+        configured: id.is_some(),
+        own_client_id: id.as_ref().is_some_and(|(_, own)| *own),
+        client_id: id.map(|(id, _)| id),
+        redirect_uri: redirect_uri(),
+        user,
+    })
+}
+
+/// Saves this player's own Client ID (empty: back to the built-in one, if any). A different Spotify app means
+/// logging in again, so this also logs out.
+#[tauri::command]
+pub async fn spotify_set_client_id(app: AppHandle, state: State<'_, SpotifyState>, client_id: String) -> CmdResult<()> {
+    let settings = AppSettings { client_id: check_client_id(&client_id)? };
+    let path = settings_path(&app)?;
+    std::fs::create_dir_all(path.parent().expect("settings file has a parent")).map_err(err)?;
+    std::fs::write(&path, serde_json::to_string_pretty(&settings).map_err(err)?).map_err(err)?;
+    spotify_logout(app, state).await
+}
+
+/// Opens the Spotify developer dashboard in the browser, for the Client ID setup.
+#[tauri::command]
+pub fn spotify_open_dashboard(app: AppHandle) -> CmdResult<()> {
+    app.opener().open_url(DASHBOARD_URL, None::<&str>).map_err(err)
 }
 
 #[tauri::command]
 pub async fn spotify_login(app: AppHandle, state: State<'_, SpotifyState>) -> CmdResult<Profile> {
-    let id = client_id().ok_or(NOT_CONFIGURED)?;
-    let mut c = new_client(&app, id)?;
+    let (id, _) = client_id(&app).ok_or(NOT_CONFIGURED)?;
+    let mut c = new_client(&app, &id)?;
     let url = c.get_authorize_url(None).map_err(err)?;
 
     if let Some(old) = state.oauth_port.lock().expect("port lock").take() {
@@ -434,7 +509,24 @@ pub fn parse_playlist_id(s: &str) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_playlist_id;
+    use super::{NOT_ALLOWED, check_client_id, me_err, parse_playlist_id};
+
+    #[test]
+    fn client_ids() {
+        let id = "ec03472bda0149ffb502fe08bfc3b4b0";
+        assert_eq!(check_client_id(&format!("  {id}\n")), Ok(Some(id.to_string())));
+        assert_eq!(check_client_id(&id.to_uppercase()), Ok(Some(id.to_string())));
+        assert_eq!(check_client_id("   "), Ok(None)); // back to the built-in one
+        assert!(check_client_id("ec03472bda0149ffb502fe08bfc3b4b").is_err()); // 31
+        assert!(check_client_id("zz03472bda0149ffb502fe08bfc3b4b0").is_err()); // not hex
+        assert!(check_client_id("my client secret is hunter2hunter2").is_err());
+    }
+
+    #[test]
+    fn a_403_on_login_explains_the_allow_list() {
+        assert_eq!(me_err("http error: status code 403 Forbidden"), NOT_ALLOWED);
+        assert_eq!(me_err("http error: status code 500"), "http error: status code 500");
+    }
 
     #[test]
     fn playlist_links() {

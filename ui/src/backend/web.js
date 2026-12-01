@@ -93,6 +93,8 @@ const refuse = () => Promise.reject(NO_SPOTIFY)
 
 export const webBackend = {
   status: async () => ({ configured: false, browser: true, user: null }),
+  setClientId: refuse,
+  openDashboard: refuse,
   login: refuse,
   logout: refuse,
   devices: async () => [],
