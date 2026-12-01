@@ -84,6 +84,7 @@ export default {
     refreshDevices,
     pickDevice(id) {
       savePrefs({ deviceId: id })
+      store.deviceVolume = store.devices.find(d => d.id === id)?.volume ?? null
     },
     async run(name, fn) {
       this.busy = name

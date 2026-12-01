@@ -44,6 +44,8 @@ pub struct Device {
     pub name: String,
     pub kind: String,
     pub active: bool,
+    /// 0–100. `None` when the device doesn't report it (often it can't be changed either).
+    pub volume: Option<u32>,
 }
 
 /// Matches `blind_rank_engine::TrackInput`, so the UI can pass it straight to a `playlist` action.
@@ -186,7 +188,13 @@ pub async fn spotify_devices(app: AppHandle, state: State<'_, SpotifyState>) -> 
         .into_iter()
         .filter(|d| !d.is_restricted)
         .filter_map(|d| {
-            Some(Device { id: d.id?, name: d.name, kind: format!("{:?}", d._type), active: d.is_active })
+            Some(Device {
+                id: d.id?,
+                name: d.name,
+                kind: format!("{:?}", d._type),
+                active: d.is_active,
+                volume: d.volume_percent,
+            })
         })
         .collect())
 }
@@ -218,6 +226,26 @@ pub async fn spotify_pause(app: AppHandle, state: State<'_, SpotifyState>, devic
     let guard = client(&app, &state).await?;
     let c = guard.as_ref().ok_or("Log into Spotify first.")?;
     c.pause_playback(device_id.as_deref()).await.map_err(playback_err)
+}
+
+/// Set a Spotify Connect device's volume, 0–100 (Premium only).
+#[tauri::command]
+pub async fn spotify_volume(
+    app: AppHandle,
+    state: State<'_, SpotifyState>,
+    device_id: Option<String>,
+    percent: u8,
+) -> CmdResult<()> {
+    let guard = client(&app, &state).await?;
+    let c = guard.as_ref().ok_or("Log into Spotify first.")?;
+    c.volume(percent.min(MAX_VOLUME), device_id.as_deref()).await.map_err(|e| {
+        let s = e.to_string();
+        if s.contains("403") {
+            "This Spotify device doesn't let apps change its volume. Use its own volume control.".into()
+        } else {
+            playback_err(e)
+        }
+    })
 }
 
 fn playback_err(e: rspotify::ClientError) -> String {

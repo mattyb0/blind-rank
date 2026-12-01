@@ -98,6 +98,7 @@ export const webBackend = {
   devices: async () => [],
   play: refuse,
   pause: refuse,
+  volume: refuse,
   playlist: refuse,
   genre: refuse,
   artistImages: async () => ({}),

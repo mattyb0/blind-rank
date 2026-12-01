@@ -28,33 +28,24 @@
               @click="savePrefs({ effects: !effectsOn })"
             />
           </UTooltip>
-          <UButton
-            color="neutral"
-            variant="ghost"
-            :icon="s.prefs.muted ? 'i-lucide-volume-x' : 'i-lucide-volume-2'"
-            :aria-label="s.prefs.muted ? 'Turn sounds on' : 'Mute sounds'"
-            @click="toggleMute"
-          />
+          <VolumeControl />
           <SpotifyPanel />
           <UColorModeButton />
         </div>
       </header>
 
       <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
-        <UAlert
-          v-if="s.error"
-          class="mb-4 animate-rise"
-          color="error"
-          variant="subtle"
-          icon="i-lucide-circle-alert"
-          :title="s.error"
-          close
-          @update:open="s.error = ''"
-        />
-        <HomeView v-if="!s.view" />
-        <LobbyView v-else-if="s.view.phase === 'lobby'" />
-        <GameView v-else-if="s.view.phase === 'playing'" />
-        <ResultsView v-else />
+        <!-- One screen per phase. Vue's Transition fades the old one out before the new one
+             comes in, so phases change smoothly instead of jumping. -->
+        <Transition
+          mode="out-in"
+          enter-active-class="transition duration-300 ease-out"
+          enter-from-class="opacity-0 translate-y-3"
+          leave-active-class="transition duration-200 ease-in"
+          leave-to-class="opacity-0 -translate-y-3"
+        >
+          <component :is="screen" :key="screen" />
+        </Transition>
       </main>
     </div>
   </UApp>
@@ -64,6 +55,7 @@
 import { store, savePrefs } from './store.js'
 import Backdrop from './views/Backdrop.vue'
 import SpotifyPanel from './views/SpotifyPanel.vue'
+import VolumeControl from './views/VolumeControl.vue'
 import HomeView from './views/HomeView.vue'
 import LobbyView from './views/LobbyView.vue'
 import GameView from './views/GameView.vue'
@@ -72,19 +64,32 @@ import ResultsView from './views/ResultsView.vue'
 const COPIED_MS = 1500
 
 export default {
-  components: { Backdrop, SpotifyPanel, HomeView, LobbyView, GameView, ResultsView },
+  components: { Backdrop, SpotifyPanel, VolumeControl, HomeView, LobbyView, GameView, ResultsView },
+  setup() {
+    return { toast: useToast() }
+  },
   data() {
     return { copied: false }
   },
   computed: {
     s() { return store },
-    effectsOn() { return store.prefs.effects !== false }
+    effectsOn() { return store.prefs.effects !== false },
+    screen() {
+      const phase = store.view?.phase
+      return phase === 'lobby' ? 'LobbyView' : phase === 'playing' ? 'GameView' : phase === 'results' ? 'ResultsView' : 'HomeView'
+    }
+  },
+  watch: {
+    // Errors show as toasts that go away by themselves, so a fixed problem doesn't linger.
+    // The same message again replaces its toast instead of stacking.
+    's.error'(message) {
+      if (!message) return
+      this.toast.add({ id: message, title: message, color: 'error', icon: 'i-lucide-circle-alert' })
+      store.error = ''
+    }
   },
   methods: {
     savePrefs,
-    toggleMute() {
-      savePrefs({ muted: !store.prefs.muted })
-    },
     async copyCode() {
       try {
         await navigator.clipboard.writeText(store.view.code)

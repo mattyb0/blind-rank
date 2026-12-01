@@ -119,7 +119,7 @@
 </template>
 
 <script>
-import { store, act, isHost } from '../store.js'
+import { store, roomView, act, isHost } from '../store.js'
 
 const PODIUM = 3
 const CONFETTI_COUNT = 60
@@ -146,7 +146,7 @@ export default {
     }
   },
   computed: {
-    v() { return store.view },
+    v() { return roomView() },
     host() { return isHost() },
     multi() { return this.v.players.length > 1 },
     rows() { return this.v.results || [] },

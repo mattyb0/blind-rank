@@ -26,6 +26,7 @@ npm install                 # once
 cp .env.example .env        # once, then set SPOTIFY_CLIENT_ID (see docs/spotify.md)
 npm run app                 # run the desktop app in dev mode (Vite + Tauri)
 cargo test --workspace      # all Rust tests (offline)
+npx vitest run              # UI tests (npm test runs both)
 cargo test -p blind-rank -- --ignored   # also the internet test (join by code via n0 relays)
 npm run build               # frontend only
 cargo build-app             # one shareable file for this OS, in release/
@@ -42,7 +43,7 @@ Linux needs the Tauri system packages (webkit2gtk-4.1, libsoup3). See https://v2
 - **The engine stays pure.** Time comes in as a `now` argument (ms), randomness comes from the room's seeded `Rng`, and deadlines come out through `next_deadline()` / `tick()`. No `std::time`, threads or I/O inside it.
 - **Hidden information is enforced by `Room::view`.** Never send a player more than their view. Every transport relies on this.
 - **Transports stay dumb.** A transport turns connections into `Link`s and nothing else. Room logic goes in `crates/rooms` (shared by the desktop and the server), never in `p2p.rs`, `ws.rs` or the server's socket code. The UI only talks to `ui/src/api.js`, never to Tauri or a websocket directly.
-- **Every rule change gets a test** in `crates/engine/src/tests.rs`.
+- **Every rule change gets a test** in `crates/engine/src/tests.rs`, and every UI behaviour change a test in `ui/test/`.
 - **No magic numbers.** Game tunables live in `crates/engine/src/rules.rs`, room-hosting constants in `crates/rooms/src/config.rs`, server tunables in `crates/server/src/config.rs`, app tunables in `src-tauri/src/config.rs`. `ui/src/rules.js` mirrors the engine limits for input bounds only.
 - **Frontend style:** Vue Options API (no `<script setup>`), `<template>` before `<script>`, Nuxt UI components first, Tailwind classes, and every custom color needs light and dark values. Check Nuxt UI component APIs in their docs (https://ui.nuxt.com) rather than guessing.
 - **Spotify tokens never leave the device they were issued on.** Never log them, send them to peers or commit them. Never commit Client IDs, secrets or `.env` files.

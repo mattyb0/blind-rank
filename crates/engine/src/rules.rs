@@ -24,6 +24,10 @@ pub const CLIP_DEFAULT_S: u32 = 15;
 pub const THINK_MIN_S: u32 = 3;
 pub const THINK_MAX_S: u32 = 120;
 pub const THINK_DEFAULT_S: u32 = 15;
+/// Players see think time end at `think_ends_at`, but undecided players are only placed
+/// this much later. A guest's countdown runs behind the host's by the network delay, so a
+/// spot picked as their countdown hits zero still arrives in time and is used.
+pub const THINK_GRACE_MS: u64 = 800;
 
 pub const START_SEC_MIN: u32 = 0;
 pub const START_SEC_MAX: u32 = 600;
