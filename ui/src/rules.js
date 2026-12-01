@@ -1,0 +1,7 @@
+// Mirrors crates/engine/src/rules.rs. The engine clamps anyway; these only bound the inputs.
+export const COUNT_MIN = 3
+export const COUNT_MAX = 50
+export const CLIP_MIN_S = 5
+export const CLIP_MAX_S = 60
+export const START_SEC_MIN = 0
+export const START_SEC_MAX = 600

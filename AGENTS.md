@@ -1,0 +1,50 @@
+# AGENTS.md
+
+Instructions for anyone working in this repo, human or AI agent, whatever the tool. Read this first, then the docs that matter for your task.
+
+## What this is
+
+Blind Rank: friends rank songs from a Spotify playlist "blind". Each song plays a clip, and everyone locks it into a spot on their board before the next one, with no moving it later. It's a desktop app (Tauri 2) with a Rust game engine and a Vue + Nuxt UI frontend. Online play (P2P) and a hosted server version come later.
+
+## Map
+
+| Path | What |
+|---|---|
+| `crates/engine/` | Pure game rules: state, actions, per-player views, results. No I/O, no timers, no networking. |
+| `src-tauri/` | Desktop app: Spotify login and playback, and hosting a room. |
+| `ui/` | Frontend (Vite + Vue 3 + Nuxt UI). Built to `dist/`. |
+| `docs/` | Architecture, roadmap, decisions, Spotify notes. Planning lives here. |
+
+## Commands
+
+```bash
+npm install                 # once
+npm run app                 # run the desktop app in dev mode (Vite + Tauri)
+cargo test --workspace      # all Rust tests
+npm run build               # frontend only
+npm run tauri build         # release bundle
+```
+
+Linux needs the Tauri system packages (webkit2gtk-4.1, libsoup3). See https://v2.tauri.app/start/prerequisites/.
+
+## Rules of the codebase
+
+- **Game rules go in `crates/engine` and nowhere else.** The UI and transports only send actions and render views. If you're writing an `if` about game state in the UI or in `src-tauri`, it probably belongs in the engine.
+- **The engine stays pure.** Time comes in as a `now` argument (ms), randomness comes from the room's seeded `Rng`, and deadlines come out through `next_deadline()` / `tick()`. No `std::time`, threads or I/O inside it.
+- **Hidden information is enforced by `Room::view`.** Never send a player more than their view. Every transport relies on this.
+- **Every rule change gets a test** in `crates/engine/src/tests.rs`.
+- **No magic numbers.** Game tunables live in `crates/engine/src/rules.rs`, app tunables in `src-tauri/src/config.rs`. `ui/src/rules.js` mirrors the engine limits for input bounds only.
+- **Frontend style:** Vue Options API (no `<script setup>`), `<template>` before `<script>`, Nuxt UI components first, Tailwind classes, and every custom color needs light and dark values. Check Nuxt UI component APIs in their docs (https://ui.nuxt.com) rather than guessing.
+- **Spotify tokens never leave the device they were issued on.** Never log them, send them to peers or commit them. Never commit Client IDs, secrets or `.env` files.
+- **Don't use librespot** or any other unofficial Spotify streaming. See `docs/decisions.md`.
+
+## Working with others
+
+Several people, and their agents, may work here at once.
+
+- Work on a branch. Keep commits small and focused, with messages that say what changed and why.
+- Before starting a sizeable piece, check `docs/roadmap.md` and open PRs, so two people don't build the same thing.
+- When you make a design decision, add a short entry to `docs/decisions.md`: the decision, why, and what was rejected.
+- When you finish a roadmap item, update `docs/roadmap.md` in the same PR.
+- Keep docs short and current. Delete outdated text rather than piling notes on top.
+- Run `cargo test --workspace` and `npm run build` before you push.
