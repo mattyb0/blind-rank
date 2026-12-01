@@ -14,6 +14,7 @@ Status as of the rewrite branch. Update this when you finish or start something 
 - [x] UX remake: animated collage backdrop with album glow, glass panels, pin-input join, sliders, keyboard picking (1–9, Enter), podium reveal with confetti, synthesized sound effects with a mute toggle
 - [x] Spotify login on the home screen, with the one-time Client ID setup inline
 - [x] `cargo build-app`: one shareable file per OS (Windows .exe, Linux AppImage, macOS .dmg)
+- [x] Manual release workflow (`.github/workflows/release.yml`, see `docs/releasing.md`): `cargo build-app` on Linux, Windows and macOS runners, optional GitHub Release
 - [x] Transport-agnostic rooms (`crates/rooms`): the same room code runs peer to peer and on a server. A first headless server (`crates/server`, axum websockets) that desktop apps and browsers can both play on
 
 ## Next
@@ -22,7 +23,8 @@ Status as of the rewrite branch. Update this when you finish or start something 
 2. **Clock sync.** Guests estimate the host clock offset (ping/pong) so clips line up. Today a guest assumes zero latency.
 3. **Self-hosted iroh relay** on the VPS, so we don't depend on n0's public relays.
 4. **Server rooms in the UI.** A way to pick "on the server" when creating or joining, plus deploying `crates/server` to the VPS (Docker, behind Traefik on wss).
-5. **CI release builds** running `cargo build-app` on Windows, macOS and Linux runners, with the Client ID as a secret.
+5. **First release run.** A repo admin adds the `SPOTIFY_CLIENT_ID` secret, then someone runs the Release workflow and tries each file on its OS. The workflow hasn't run on GitHub yet.
+6. **PR checks.** A cheap workflow on pull requests: `cargo test --workspace` and `npm run build` on Linux.
 
 ## Later
 
