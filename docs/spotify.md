@@ -8,6 +8,13 @@
 4. Copy the **Client ID**. Either paste it in the app (Spotify button → Client ID → Save), or bake it into a build with `SPOTIFY_CLIENT_ID=<id> npm run tauri build`.
 5. Under **User Management**, add the Spotify account of everyone who will log in.
 
+## Who needs what
+
+- **Only the person who builds and shares the app** needs a Spotify developer app. Build with `SPOTIFY_CLIENT_ID=<id> cargo build-app` and friends just click **Log in with Spotify**.
+- **Friends** need a Spotify account added under User Management (5 max), and Premium if they want audio on their own device.
+- **Logging in is optional.** Anyone can join and rank without Spotify and listen on the host's speaker.
+- A friend group over the limit can paste its own Client ID in the app ("change").
+
 ## Limits (Development Mode, 2026)
 
 - At most 5 allowlisted users per Client ID, and the app owner needs Premium.

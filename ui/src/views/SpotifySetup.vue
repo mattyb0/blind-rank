@@ -43,7 +43,11 @@
     <!-- One-time setup -->
     <template v-else>
       <p class="text-sm">
-        One-time setup: Blind Rank needs your own (free) Spotify developer app.
+        One-time setup for whoever shares the app: create a free Spotify developer app.
+        Builds made with <code>SPOTIFY_CLIENT_ID</code> set skip this, and friends just log in.
+      </p>
+      <p class="text-xs text-muted">
+        No Spotify? Skip this. You can still join and rank, and hear the host's speaker.
       </p>
       <ol class="list-decimal space-y-1.5 pl-5 text-sm text-muted">
         <li>
