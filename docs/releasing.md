@@ -6,11 +6,11 @@
 
 1. On GitHub, open **Actions > Release > Run workflow**, and pick the branch (usually `main`).
 2. Choose **release**:
+   - `published` (the default): publish the GitHub Release as soon as the builds pass. The repo is private, so only people with access to it can see releases. Send friends the files themselves.
+   - `draft`: make a draft GitHub Release instead, which only collaborators with write access see until someone publishes it (`gh release edit vYEAR.MONTH.N --draft=false`).
    - `none`: just build. The three files appear under **Artifacts** on the run page for 14 days.
-   - `draft`: also make a draft GitHub Release, which only collaborators with write access see until someone publishes it.
-   - `published`: publish the release straight away. The repo is private, so only people with access to it can see releases. Send friends the files themselves.
 
-Or from a terminal: `gh workflow run release.yml -f release=draft`.
+Or from a terminal: `gh workflow run release.yml` (add `-f release=draft` or `-f release=none` for the others).
 
 ## Versions
 
